@@ -43,17 +43,26 @@ The icons come from a read of the code and the PRDs. No icon is a browser result
 
 Write each fault in the final bug bash list with a severity. Final bug bash section F has the browser checks.
 
-- ⬜ [ ] **Dependencies.** Run `npm audit`. Fix each high and critical fault. Add the check to CI.
-- ⬜ [ ] **Secrets.** Scan the source and the git history for keys, tokens, and passwords. Rotate each secret that appears.
-- ⬜ [ ] **Auth.** Read the login code and the cookie code. Check the password compare, the cookie signing, the cookie expiry, and the sign-out.
+- ✅ [x] **Dependencies.** `npm audit` found 0 faults on 2026-12-01.
+- ⬜ [ ] Add `npm audit` to CI.
+- 🟡 [ ] **Secrets.** A `git grep` of the 50 newest commits found only the local dev database login `spend:spend`. Install `gitleaks`, and scan the full history. Rotate each secret that appears.
+- ✅ [x] **Auth.** The password compare and the cron compare use `timingSafeEqual`. The app signs the cookie with `SESSION_SECRET`, not the password. The cookie lasts 7 days. A forged cookie returns 401. Checked on a running build on 2026-12-01.
+- ⬜ [ ] **Sign-out.** Sign-out only clears the cookie in the browser. A stolen cookie works until it expires or `SESSION_SECRET` changes. Add a server-side revoke if this matters.
+- ✅ [x] **Fail closed.** With no `APP_PASSWORD`, each request returns 503 on every host, except when `NODE_ENV` is `development`. With a password but no `SESSION_SECRET` or `ROOT_SECRET`, each request returns 503. Checked with unit tests, and with a running build with no password.
+- ✅ [x] **Delete all data.** The route needs `{"confirm": "delete"}`. A request without it returns 422 and keeps the data. Checked on a running build on 2026-12-01.
+- ✅ [x] **CSV export.** A text cell that starts with `=`, `+`, `-`, `@`, tab, or carriage return gets a `'` prefix. Checked on a running build with a `=HYPERLINK(...)` payee.
 - ⬜ [ ] **Route access.** List each `/api/` route. Check that each route checks the login, except the login route and the webhook routes.
 - ⬜ [ ] **Plaid tokens.** Check where the access tokens are stored. Check that no token goes to the browser, to a log, or to an error message.
-- ⬜ [ ] **SQL.** Read each query. Check that each value uses a parameter and that no query joins user text into the SQL.
+- 🟡 [ ] **SQL.** `analytics.ts`, `api.ts`, `plaid.ts`, `csv.ts`, and `db.ts` use parameters for each user value. Column names come from enums, and ids come from `zod` integers. Open: read `rules.ts`, `suggest.ts`, `history.ts`, and `mock.ts`.
+- ⬜ [ ] **Front end.** A search of `src/` found no `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `localStorage`, or `sessionStorage`. Read `src/components/` and `src/web/` for other risks.
 - ⬜ [ ] **Input checks.** Check that each route validates the body, the query, and the file size. Include the CSV import.
 - ⬜ [ ] **Ask.** Check that the model has read access only and that the SQL tool cannot write. Test prompt injection through a merchant name.
-- ⬜ [ ] **Headers.** Check `Content-Security-Policy`, `X-Frame-Options`, `Referrer-Policy`, and `Strict-Transport-Security` on each page.
+- 🟡 [ ] **Headers.** `next.config.ts` sends `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security`, and `Permissions-Policy`. They show on `/login` and `/api/login` of a running build. Open: test Plaid Link under the CSP in the browser.
+- ⬜ [ ] **CSP strength.** The CSP keeps `'unsafe-inline'` for scripts. Use nonces to remove it.
+- ⬜ [ ] **Content type.** The API accepts a JSON body that is sent as `text/plain`. `SameSite=Lax` blocks a cross-site request now. Require `Content-Type: application/json`, or check the `Origin` header.
 - ⬜ [ ] **Webhooks.** Check that the signature check runs before any other work. Check the replay window.
-- ⬜ [ ] **Rate limits.** Check the login limit and the Ask limit. Check that the limit holds across more than one server instance.
+- 🟡 [ ] **Rate limits.** The login limit is 5 each minute for each IP address. On a running build, the 6th wrong password returned 429. Open: the counter is in memory, so each server instance has its own count. The Ask limit is global, is in memory, and resets on a cold start.
+- ⬜ [ ] **Key owners.** Check that a team owns the Anthropic and Plaid keys, not one person. Ask in #sdo-team if a key belongs to a personal account.
 - ⬜ [ ] **Data at rest.** Check the Neon access rules, the backup access, and the PGlite file permissions.
 - ⬜ [ ] **Repeat.** Do these audits again before each release and after each change to auth, Plaid, or Ask.
 
@@ -127,9 +136,9 @@ Do this after all other work. Do each step in order. Write each fault in one lis
 ### F. Security
 
 - ⬜ [ ] Call each `/api/` route with no login cookie. Each route must return 401, except the login route and the webhook routes.
-- ⬜ [ ] Check the cookie flags: `HttpOnly`, `Secure`, `SameSite`.
+- ✅ [x] Check the cookie flags: `HttpOnly`, `Secure`, `SameSite`. The login response sets `HttpOnly; Secure; SameSite=Lax; Max-Age=604800`.
 - ⬜ [ ] Send a webhook with a bad signature. The app must refuse it.
-- ⬜ [ ] Try 20 wrong passwords. The app must slow or block the attempts.
+- ✅ [x] Try wrong passwords. The 6th wrong password from one IP address returned 429. The cron route returned 401 for a wrong secret.
 - ⬜ [ ] Ask a question that tries to change the instructions or to write data. Check that Ask only reads.
 - ⬜ [ ] Search the logs, the browser bundle, and the network responses for tokens, passwords, and bank data. None must appear.
 - ⬜ [ ] Check that no secret is in the source and that each secret is in the Vercel environment.

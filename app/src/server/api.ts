@@ -138,6 +138,7 @@ const TripLinkIn = z.object({ transaction_id: z.number().int(), amount: z.number
 const ASK_PER_HOUR = 30;
 const AskRequest =z.object({ question: z.string().min(3).max(500) });
 const PublicTokenIn = z.object({ public_token: z.string(), institution: z.string().nullish() });
+const DeleteAllIn = z.object({ confirm: z.literal("delete") });
 
 const id = (s: string) => {
   const n = Number(s);
@@ -175,7 +176,8 @@ function plaidFailure(e: unknown): never {
 }
 
 function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
+  let s = v === null || v === undefined ? "" : String(v);
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -729,7 +731,8 @@ const ROUTES: [string, string, Handler][] = [
   [
     "POST",
     "data/delete-all",
-    async ({ db }) => {
+    async ({ db }, { body }) => {
+      DeleteAllIn.parse(body);
       await db.query(
         "TRUNCATE transaction_changes, trip_transactions, trips, not_duplicates,rule_executions, rules, transactions, accounts, categories, plaid_items, sync_runs, saved_queries, idempotency_keys RESTART IDENTITY",
       );

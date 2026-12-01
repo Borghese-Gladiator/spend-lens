@@ -119,26 +119,32 @@ it("round-trips token encryption", () => {
 });
 
 describe("authorize", () => {
-  const env = { APP_PASSWORD: "pw" } as unknown as NodeJS.ProcessEnv;
-  const good = `sl_session=${sessionToken("pw")}`;
+  const base = { APP_PASSWORD: "pw", SESSION_SECRET: "ss" };
+  const env = base as unknown as NodeJS.ProcessEnv;
+  const good = `sl_session=${sessionToken("ss")}`;
   const req = (path: string, headers: Record<string, string> = {}) => new Request(`http://test${path}`, { headers });
   const login = (password: string) =>
     authorize(new Request("http://test/api/login", { method: "POST", body: JSON.stringify({ password }) }), env);
 
   it.each([
-    ["local, no password", "/api/health", {}, {}, null],
+    ["development, no password", "/api/health", {}, { NODE_ENV: "development" }, null],
+    ["production, no password", "/api/health", {}, { NODE_ENV: "production" }, 503],
+    ["docker, no password", "/api/health", {}, {}, 503],
     ["vercel, no password", "/api/health", {}, { VERCEL: "1" }, 503],
-    ["api, no cookie", "/api/meta", {}, { APP_PASSWORD: "pw" }, 401],
-    ["page, no cookie", "/", {}, { APP_PASSWORD: "pw" }, 307],
-    ["login page is open", "/login", {}, { APP_PASSWORD: "pw" }, null],
-    ["valid cookie", "/api/meta", { cookie: good }, { APP_PASSWORD: "pw" }, null],
-    ["changed signature", "/api/meta", { cookie: `${good.slice(0, -2)}xx` }, { APP_PASSWORD: "pw" }, 401],
-    ["cookie for another password", "/", { cookie: `sl_session=${sessionToken("old")}` }, { APP_PASSWORD: "pw" }, 307],
-    ["expired cookie", "/api/meta", { cookie: `sl_session=${sessionToken("pw", Date.now() - 31 * 86400e3)}` }, { APP_PASSWORD: "pw" }, 401],
-    ["cron, no secret set", "/api/cron/sync", { authorization: "Bearer x" }, { APP_PASSWORD: "pw" }, 401],
+    ["password but no session secret", "/api/meta", {}, { APP_PASSWORD: "pw" }, 503],
+    ["root secret signs the session", "/api/meta", {}, { APP_PASSWORD: "pw", ROOT_SECRET: "rs" }, 401],
+    ["api, no cookie", "/api/meta", {}, base, 401],
+    ["page, no cookie", "/", {}, base, 307],
+    ["login page is open", "/login", {}, base, null],
+    ["valid cookie", "/api/meta", { cookie: good }, base, null],
+    ["changed signature", "/api/meta", { cookie: `${good.slice(0, -2)}xx` }, base, 401],
+    ["cookie for another secret", "/", { cookie: `sl_session=${sessionToken("old")}` }, base, 307],
+    ["cookie signed with the password", "/api/meta", { cookie: `sl_session=${sessionToken("pw")}` }, base, 401],
+    ["expired cookie", "/api/meta", { cookie: `sl_session=${sessionToken("ss", Date.now() - 8 * 86400e3)}` }, base, 401],
+    ["cron, no secret set", "/api/cron/sync", { authorization: "Bearer x" }, base, 401],
     ["cron, wrong secret", "/api/cron/sync", { authorization: "Bearer x" }, { CRON_SECRET: "cs" }, 401],
-    ["cron, cookie is not enough", "/api/cron/sync", { cookie: good }, { APP_PASSWORD: "pw", CRON_SECRET: "cs" }, 401],
-    ["cron, right secret", "/api/cron/sync", { authorization: "Bearer cs" }, { APP_PASSWORD: "pw", CRON_SECRET: "cs" }, null],
+    ["cron, cookie is not enough", "/api/cron/sync", { cookie: good }, { ...base, CRON_SECRET: "cs" }, 401],
+    ["cron, right secret", "/api/cron/sync", { authorization: "Bearer cs" }, { ...base, CRON_SECRET: "cs" }, null],
   ])("%s", async (_name, path, headers, e, status) => {
     expect((await authorize(req(path, headers), e as NodeJS.ProcessEnv))?.status ?? null).toBe(status);
   });
@@ -148,7 +154,7 @@ describe("authorize", () => {
     expect((await authorize(req("/api/meta"), env))?.headers.get("www-authenticate")).toBeNull();
   });
 
-  it("sets a 30-day secure cookie on the right password only", async () => {
+  it("sets a 7-day secure cookie on the right password only", async () => {
     const ok = (await login("pw"))!;
     const set = ok.headers.get("set-cookie")!;
     expect(ok.status).toBe(200);
@@ -156,8 +162,8 @@ describe("authorize", () => {
     expect(set).toMatch(/Secure/);
     expect(set).toMatch(/SameSite=Lax/);
     const days = (Date.parse(/Expires=([^;]+)/.exec(set)![1]) - Date.now()) / 86400e3;
-    expect(days).toBeGreaterThan(29.9);
-    expect(days).toBeLessThan(30.1);
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThan(7.1);
     const cookie = set.split(";")[0];
     expect(await authorize(req("/api/meta", { cookie }), env)).toBeNull();
 
@@ -166,11 +172,11 @@ describe("authorize", () => {
     expect(bad.headers.get("set-cookie")).toBeNull();
   });
 
-  it("refuses the 61st login from one IP in a minute and still serves another IP", async () => {
+  it("refuses the 6th login from one IP in a minute and still serves another IP", async () => {
     resetLimits();
     const from = (ip: string) =>
       authorize(new Request("http://test/api/login", { method: "POST", headers: { "x-real-ip": ip }, body: JSON.stringify({ password: "nope" }) }), env);
-    for (let i = 0; i < 60; i++) expect((await from("1.1.1.1"))!.status).toBe(401);
+    for (let i = 0; i < 5; i++) expect((await from("1.1.1.1"))!.status).toBe(401);
     const blocked = (await from("1.1.1.1"))!;
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("retry-after")).toBe("60");
@@ -181,6 +187,24 @@ describe("authorize", () => {
     const out = (await authorize(new Request("http://test/api/logout", { method: "POST", headers: { cookie: good } }), env))!;
     expect(out.headers.get("set-cookie")).toMatch(/^sl_session=;.*Max-Age=0/);
   });
+});
+
+it("refuses delete-all without the confirm word", async () => {
+  await post("accounts", { name: "Cash" });
+  expect((await call("POST", "data/delete-all", {})).status).toBe(422);
+  expect((await call("POST", "data/delete-all", { confirm: "yes" })).status).toBe(422);
+  expect(await ctx.db.query("SELECT id FROM accounts")).toHaveLength(1);
+  expect((await call("POST", "data/delete-all", { confirm: "delete" })).status).toBe(200);
+  expect(await ctx.db.query("SELECT id FROM accounts")).toHaveLength(0);
+});
+
+it("prefixes text cells that start with a formula character in the export", async () => {
+  const acct = (await post("accounts", { name: "Cash" })).id;
+  await post("transactions", { account_id: acct, date: "2026-10-01", amount: -4.5, payee: "=HYPERLINK(1)" });
+  const rows = (await (await call("POST", "transactions/export", {})).text()).split("\r\n");
+  const cells = rows[1].split(",");
+  expect(cells[3]).toBe("'=HYPERLINK(1)");
+  expect(cells[8]).toBe("-4.5");
 });
 
 it("tooMany allows max hits in a window, then blocks, then resets", () => {

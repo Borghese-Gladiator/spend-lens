@@ -73,8 +73,9 @@ Do not seed a database that you plan to connect to a real bank. The fake rows st
 | `DATABASE_URL` | Postgres connection. The schema setup always uses it. | empty = PGlite |
 | `DATABASE_URL_POOLED` | Pooled Postgres connection (for example Neon `-pooler`) for queries | `DATABASE_URL` |
 | `PGLITE_DIR` | PGlite data folder | `.data/pglite` |
-| `APP_PASSWORD` | Shared password. Required on Vercel. | — |
-| `ROOT_SECRET` | Root secret. The app derives `APP_SECRET_KEY` and `CRON_SECRET` from it when they are not set. Do not change it after you connect a bank. | — |
+| `APP_PASSWORD` | Shared password. Required, except in `npm run dev`. | — |
+| `ROOT_SECRET` | Root secret. The app derives `APP_SECRET_KEY`, `CRON_SECRET`, and `SESSION_SECRET` from it when they are not set. Do not change it after you connect a bank. | — |
+| `SESSION_SECRET` | Signs the session cookie. Change it to sign out all browsers. | derived from `ROOT_SECRET` |
 | `CRON_SECRET` | Lets Vercel Cron call `/api/cron/sync` | derived from `ROOT_SECRET` |
 | `APP_SECRET_KEY` | Encrypts bank tokens (16+ characters). If you set it before, keep it, so that stored bank tokens stay readable. | derived from `ROOT_SECRET` |
 | `PLAID_CLIENT_ID`, `PLAID_SECRET` | Plaid keys | — |
@@ -84,9 +85,14 @@ Do not seed a database that you plan to connect to a real bank. The fake rows st
 
 ## Security
 
-- The `/login` page asks for `APP_PASSWORD`. A correct password sets a signed `HttpOnly` cookie for 30 days. **Sign out** clears it. To sign out all browsers, change `APP_PASSWORD`.
-- On Vercel, if `APP_PASSWORD` is not set, every request gets a 503. The bank data never becomes public by mistake.
-- Without `APP_PASSWORD` on your machine, the app is open, so that local development is simple.
+- The `/login` page asks for `APP_PASSWORD`. A correct password sets a signed `HttpOnly` cookie for 7 days. **Sign out** clears it. To sign out all browsers, change `SESSION_SECRET` (or `ROOT_SECRET`).
+- The app signs the cookie with `SESSION_SECRET`, which it derives from `ROOT_SECRET` when you do not set it. The password is never the signing key.
+- Each IP address gets 5 login attempts for each minute. The variable `LOGINS_PER_MINUTE` changes this limit. Use it only in tests.
+- If `APP_PASSWORD` is not set, every request gets a 503, on every host. Only `npm run dev` runs with no password, so that local development is simple.
+- If neither `SESSION_SECRET` nor `ROOT_SECRET` is set, every request gets a 503.
+- **Delete all data** needs the body `{"confirm": "delete"}`.
+- The app sends a Content Security Policy and other security headers on every response. If you add a script or a frame from a new host, add that host in `next.config.ts`.
+- The transaction export adds a `'` before a text cell that starts with `=`, `+`, `-`, or `@`. A spreadsheet then does not run the cell as a formula.
 - `/api/cron/sync` accepts only `Authorization: Bearer $CRON_SECRET`. The app password does not open it.
 - All users share one data set. Give the password only to people who can see all of it.
 
