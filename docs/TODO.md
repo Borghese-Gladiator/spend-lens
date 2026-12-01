@@ -1,6 +1,6 @@
 # TODO
 
-The work items are in order inside each section. Requirement IDs refer to [PRD.md](archive/PRD.md). Usage PRDs are in [docs/prd](prd/README.md).
+The work items are in order inside each section. Usage PRDs are in [docs/prd](prd/README.md).
 
 Spend Lens tracks expenses. It has no budgets, no goals, no bill payment, no net worth, no recurring items, no transfer matching, and no multi-currency. All amounts are USD.
 
