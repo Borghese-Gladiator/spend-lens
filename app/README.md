@@ -48,6 +48,24 @@ Run `npm run dev` or `npm run seed` one at a time, because PGlite opens the fold
 
 `vercel.json` runs `/api/cron/sync` one time each day (the Hobby plan limit). Vercel sends `CRON_SECRET` with the request.
 
+### Put demo data in the Vercel database
+
+Vercel makes the empty tables only. It does not add data. To fill the Neon database with 2 years of fake transactions, run the seed script from your machine:
+
+1. In Vercel, open **Storage**, then open the Neon database.
+2. Copy the `DATABASE_URL` value. Use the direct connection, not the `-pooler` one.
+3. In the `app` folder, run this command with your value:
+
+```bash
+DATABASE_URL='postgres://...' npm run seed
+```
+
+The variable applies to this one command. It does not change `.env`, so `npm run dev` stays on PGlite.
+
+The script skips a database that already has transactions. It prints `database already has transactions, seed skipped`. To seed again, delete the rows first.
+
+Do not seed a database that you plan to connect to a real bank. The fake rows stay mixed with the real rows. Use a new database for real data.
+
 ## Configuration
 
 | Variable | Use | Default |
