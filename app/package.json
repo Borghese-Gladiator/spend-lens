@@ -20,7 +20,6 @@
     "@tailwindcss/postcss": "^4.3.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "cn": "^0.5.2",
     "echarts": "6.1.0",
     "lucide-react": "^1.84.0",
     "next": "16.4.6",

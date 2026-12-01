@@ -1,15 +1,14 @@
-# UI revamp
+# Remove the Lunch Money leftovers
 
 ## Brief
-Change the app to the Lunch Money look. Use a top bar instead of a sidebar. Use a gray dark theme with an amber accent. Use a monospace font for data. Keep the mobile layout.
+Spend Lens is an independent analytics app. Remove the text from the icons and keep the logo. Remove the leftovers that do not fit an analytics app.
 
 ## Changes
-- `globals.css`: one dark theme. Gray surfaces, amber primary, mono font token.
-- `App.tsx`: replace the sidebar with a top bar. Show the brand, the page links, and Sign out. On mobile, the "Toggle navigation" button opens a menu. Remove the breadcrumb.
-- `Chart.tsx`: use one dark palette from the reference colors. Use the mono font.
-- `shared.tsx`, `table.tsx`: uppercase small table headers. Mono data cells. Section header with a bottom line.
-- `layout.tsx`, `manifest.ts`: update the theme color.
-- `e2e/flows.spec.ts`: remove the breadcrumb assertion.
+- Icons (`public/icons/*`, `apple-icon.png`, `favicon.ico`): crop the logo from the old 512 px icon. Remove the "LM-EXPENSE CHATBOT PWA" text.
+- UI and docs: remove the Lunch Money mentions in `App.tsx`, `Accounts.tsx`, `csv.ts`, and `app/README.md`. Keep one example in the README for people who move their data.
+- `CURRENCY` setting: remove it. All amounts are USD. Keep the `currency` column, because Plaid and CSV data fill it.
+- `components/ui/*`: import `cn` from `@/lib/utils`. Remove the `cn` npm package.
+- Git remote: point `origin` at `spend-lens`. Rename the local folder to `spend-lens`.
 
 ## Tests
 ### unit
@@ -17,8 +16,7 @@ Change the app to the Lunch Money look. Use a top bar instead of a sidebar. Use 
 - `npm test`
 
 ### manual
-1. Run `npm run dev` and sign in.
-2. Open each page at 1280 px width. Check the top bar, the amber active link, and the gray cards.
-3. Resize to 390 px. Check that the "Toggle navigation" button opens the menu and a link closes it.
-4. Check that tables scroll sideways and the charts fit the screen.
-5. Run `npm run test:e2e`.
+1. Run `npm run dev` and open http://localhost:3000.
+2. Check that the browser tab shows the logo with no text.
+3. Open Accounts. Check that the CSV import help does not name Lunch Money.
+4. Check that amounts show as USD.

@@ -14,7 +14,6 @@ it("sets the category on a new CSV row and skips rows the user edited", async ()
   await importCsv(
     db,
     { csv_text: "date,payee,amount\n2026-10-01,STARBUCKS #123,-4.50\n", account_id: acct, sign: "negative_is_expense" },
-    "USD",
   );
   expect(await one(db, "SELECT category_id, tags, reviewed FROM transactions WHERE payee_raw = 'STARBUCKS #123'")).toEqual({
     category_id: coffee,

@@ -1,3 +1,4 @@
+import { MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 
 import { DateRange, Field, Pick } from "@/components/pick";
@@ -5,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -37,6 +39,7 @@ export function Transactions() {
   const [adding, setAdding] = useState(false);
   const [dupes, setDupes] = useState(false);
   const [bulkCat, setBulkCat] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
 
   const page = cursors.length;
   const body = { filters, ...flags, ...sort, cursor: cursors[page - 1] ?? null, limit: PAGE };
@@ -48,7 +51,6 @@ export function Transactions() {
       ),
     [JSON.stringify(body), version],
   );
-  const everything = meta?.accounts.reduce((n, a) => n + a.txn_count, 0);
   const narrowed =
     Object.values(flags).some(Boolean) ||
     Boolean(filters.search || filters.start || filters.end || filters.account_ids?.length || filters.category_ids?.length || filters.types?.length);
@@ -89,19 +91,38 @@ export function Transactions() {
   const accountData = (meta?.accounts ?? []).map((a) => ({ value: String(a.id), label: a.name }));
   const categoryData = (meta?.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }));
 
+  const onSort = (column: string) => {
+    setCursors([]);
+    setSort((cur) => (cur.sort === column ? { sort: column, desc: !cur.desc } : { sort: column, desc: column === "date" }));
+  };
+  const toggleAll = (on: boolean) => setSelected(on ? new Set(data?.items.map((t) => t.id)) : new Set());
+  const activeFilters = Number(Boolean(filters.start || filters.end)) + Number(Boolean(filters.account_ids?.length)) + Number(Boolean(filters.category_ids?.length)) + Number(Boolean(filters.types?.length)) + Object.values(flags).filter(Boolean).length;
+
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
-      <PageHead title="Transactions">
-        <Button variant="outline" onClick={() => setDupes(!dupes)}>{dupes ? "Hide possible duplicates" : "Possible duplicates"}</Button>
-        <Button variant="outline" onClick={exportCsv}>Export CSV</Button>
-        <Button onClick={() => setAdding(!adding)}>{adding ? "Cancel" : "Add transaction"}</Button>
-      </PageHead>
+      <PageHead title="Transactions" />
       {adding && <AddTxn onDone={() => { setAdding(false); bump(); }} />}
       {dupes && <Duplicates />}
-      <Card className="p-4">
-        <section className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input placeholder="Search" aria-label="Search" className="w-full sm:w-64" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
+        <Button variant="outline" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+          <SlidersHorizontal /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+        </Button>
+        {narrowed && <Button variant="link" size="sm" onClick={clearAll}>Clear all</Button>}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" className="ml-auto" aria-label="More actions"><MoreHorizontal /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setAdding(!adding)}>{adding ? "Cancel add" : "Add transaction"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDupes(!dupes)}>{dupes ? "Hide possible duplicates" : "Possible duplicates"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={exportCsv}>Export CSV</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {showFilters && (
+        <div className="grid gap-3 rounded-md bg-card p-4">
           <div className="flex flex-wrap items-end gap-2">
-            <Input placeholder="Search payee, merchant, notes" aria-label="Search" className="w-60" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
             <DateRange label="Date range" start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => setF({ start: s, end: e })} />
             <Pick aria-label="Account" placeholder="All accounts" clearable className="w-44" data={accountData} value={filters.account_ids?.[0] != null ? String(filters.account_ids[0]) : null} onChange={(v) => setF({ account_ids: v ? [Number(v)] : [] })} />
             <Pick aria-label="Category" placeholder="All categories" clearable className="w-44" data={categoryData} value={filters.category_ids?.[0] != null ? String(filters.category_ids[0]) : null} onChange={(v) => setF({ category_ids: v ? [Number(v)] : [] })} />
@@ -119,19 +140,6 @@ export function Transactions() {
               value={filters.types?.[0] ?? null}
               onChange={(v) => setF({ types: v ? [v] : [] })}
             />
-            <Pick
-              aria-label="Sort"
-              className="w-48"
-              data={[
-                { value: "date:true", label: "Newest first" },
-                { value: "date:false", label: "Oldest first" },
-                { value: "amount:false", label: "Largest expense first" },
-                { value: "amount:true", label: "Largest income first" },
-                { value: "merchant:false", label: "Merchant A–Z" },
-              ]}
-              value={`${sort.sort}:${sort.desc}`}
-              onChange={(v) => { if (!v) return; const [s, d] = v.split(":"); setCursors([]); setSort({ sort: s, desc: d === "true" }); }}
-            />
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Quick filters">
             {CHIPS.map(([key, label]) => (
@@ -147,38 +155,33 @@ export function Transactions() {
               </Label>
             ))}
           </div>
-          {selected.size > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold">{selected.size} selected</span>
-              <Pick aria-label="Set category" placeholder="Set category…" className="w-48" data={categoryData} value={bulkCat} onChange={setBulkCat} />
-              <Button size="sm" disabled={!bulkCat} onClick={() => bulk({ category_id: Number(bulkCat) })}>Apply</Button>
-              <Button size="sm" variant="outline" onClick={() => bulk({ reviewed: true })}>Mark reviewed</Button>
-              <Button size="sm" variant="outline" onClick={() => bulk({ type: "transfer" })}>Mark as transfer</Button>
-              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+        </div>
+      )}
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-card p-3">
+          <span className="font-semibold">{selected.size} selected</span>
+          <Pick aria-label="Set category" placeholder="Set category…" className="w-48" data={categoryData} value={bulkCat} onChange={setBulkCat} />
+          <Button size="sm" disabled={!bulkCat} onClick={() => bulk({ category_id: Number(bulkCat) })}>Apply</Button>
+          <Button size="sm" variant="outline" onClick={() => bulk({ reviewed: true })}>Mark reviewed</Button>
+          <Button size="sm" variant="outline" onClick={() => bulk({ type: "transfer" })}>Mark as transfer</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+        </div>
+      )}
+      <LoadState loading={loading && !data} error={error} empty={data?.total === 0} />
+      {data && data.items.length > 0 && (
+        <div className="rounded-md bg-card">
+          <TransactionTable items={data.items} onRowClick={(t) => openTxn(t.id)} selected={selected} onToggle={toggle} onToggleAll={toggleAll} sort={sort} onSort={onSort} />
+          <div className="flex items-center justify-between gap-4 border-t p-3">
+            <span className="text-sm text-muted-foreground">
+              {page * PAGE + 1}–{page * PAGE + data.items.length} of {data.total.toLocaleString()} · net {money2(data.sum)}
+            </span>
+            <div className="flex gap-2">
+              <Button variant="ghost" size="sm" disabled={page === 0} onClick={() => setCursors(cursors.slice(0, -1))}>← Previous</Button>
+              <Button variant="ghost" size="sm" disabled={!data.next_cursor} onClick={() => setCursors([...cursors, data.next_cursor!])}>Next →</Button>
             </div>
-          )}
-          {data && (
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">
-                Showing {data.total.toLocaleString()}
-                {everything != null && everything >= data.total ? ` of ${everything.toLocaleString()}` : ""} transactions · net {money2(data.sum)}
-              </span>
-              {narrowed && <Button variant="link" size="xs" className="h-auto p-0" onClick={clearAll}>Clear all</Button>}
-            </div>
-          )}
-          <LoadState loading={loading && !data} error={error} empty={data?.total === 0} />
-          {data && data.items.length > 0 && (
-            <>
-              <TransactionTable items={data.items} onRowClick={(t) => openTxn(t.id)} selected={selected} onToggle={toggle} />
-              <div className="flex items-center justify-center gap-4">
-                <Button variant="ghost" disabled={page === 0} onClick={() => setCursors(cursors.slice(0, -1))}>← Previous</Button>
-                <span className="text-sm text-muted-foreground">{page * PAGE + 1}–{page * PAGE + data.items.length} of {data.total}</span>
-                <Button variant="ghost" disabled={!data.next_cursor} onClick={() => setCursors([...cursors, data.next_cursor!])}>Next →</Button>
-              </div>
-            </>
-          )}
-        </section>
-      </Card>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

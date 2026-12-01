@@ -208,45 +208,18 @@ test.describe("Merchants and rules", () => {
   });
 });
 
-test.describe("Explore with trips", () => {
-  test("groups by trip and filters to one trip", async ({ page }) => {
-    const problems = watch(page);
-    await signIn(page);
-    const tripName = `Trip ${stamp()}`;
-    const txn = await addImportedTransaction(page, `TripBuy${stamp()}`, -250);
-    const trip = await (await page.request.post("/api/trips", { data: { name: tripName } })).json();
-    expect((await page.request.post(`/api/trips/${trip.id}/transactions`, { data: { transaction_id: txn } })).ok()).toBe(true);
-
-    await page.goto("/#explore");
-    await page.getByRole("combobox", { name: "Period" }).click();
-    await page.getByRole("option", { name: "All time" }).click();
-    await page.getByRole("combobox", { name: "Group by" }).click();
-    await page.getByRole("option", { name: "Trip", exact: true }).click();
-    await page.getByRole("radiogroup", { name: "View" }).getByText("Table", { exact: true }).click();
-    const table = page.getByRole("table").last();
-    await expect(table.getByRole("row", { name: new RegExp(tripName) })).toContainText("$250");
-    await expect(table.getByRole("row", { name: /\(no trip\)/ })).toBeVisible();
-
-    await page.getByRole("combobox", { name: "Trip" }).click();
-    await page.getByRole("option", { name: tripName }).click();
-    await expect(table.getByRole("row", { name: new RegExp(tripName) })).toContainText("$250");
-    await expect(table.getByRole("row", { name: /\(no trip\)/ })).toHaveCount(0);
-    expect(problems).toEqual([]);
-  });
-});
-
 test.describe("Shell and quick filters", () => {
-  test("shows the breadcrumb, the count badge, the chip counts, and Clear all", async ({ page, viewport }) => {
+  test("shows the count badge, the chip counts, and Clear all", async ({ page, viewport }) => {
     const problems = watch(page);
     await signIn(page);
     await addImportedTransaction(page, `Chip${stamp()}`, -12);
     await page.goto("/#transactions");
     if ((viewport?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();
-
     await expect(page.getByRole("link", { name: "Transactions", exact: true })).toContainText(/\d/);
     if ((viewport?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await page.getByRole("button", { name: /^Filters/ }).click();
 
-    await expect(page.getByText(/^Showing [\d,]+ of [\d,]+ transactions/)).toBeVisible();
+    await expect(page.getByText(/^1–\d+ of [\d,]+/)).toBeVisible();
     const chip = page.getByRole("checkbox", { name: /^Uncategorized \([\d,]+\)$/ });
     await expect(page.getByText(/^Uncategorized \([\d,]+\)$/)).toBeVisible();
     await expect(page.getByText(/^Unreviewed \([\d,]+\)$/)).toBeVisible();

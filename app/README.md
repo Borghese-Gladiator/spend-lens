@@ -3,7 +3,7 @@
 A standalone, analytics-first personal finance app. It has no budgets. It focuses on transactions you can explain:
 every number opens the transactions behind it.
 
-- **Data in:** Plaid bank sync (manual and a daily cron), CSV import (including the Lunch Money export), and manual entry. The app does not depend on another finance app.
+- **Data in:** Plaid bank sync (manual and a daily cron), CSV import, and manual entry. The app does not depend on another finance app.
 - **Analysis:** Overview, the Explore query builder (measure × metric × up to 2 dimensions × filters × period comparison), drill-down, one-off exclusion, and saved analyses.
 - **Organization:** search, inline and bulk edits, categories with groups and kinds, tags, notes, a reviewed flag, and CSV export.
 - **Ask (optional):** a question in plain language becomes a structured query that you can check and change. The model gets names only (categories, accounts, tags, merchants), never transactions.
@@ -63,7 +63,6 @@ Run `npm run dev` or `npm run seed` one at a time, because PGlite opens the fold
 | `PLAID_ENV` | `sandbox` or `production` | `sandbox` |
 | `ANTHROPIC_API_KEY` | Turns on Ask | — |
 | `MODEL` | Model for Ask | `claude-opus-5-5` |
-| `CURRENCY` | Reporting currency | `USD` |
 
 ## Security
 
@@ -73,7 +72,7 @@ Run `npm run dev` or `npm run seed` one at a time, because PGlite opens the fold
 - `/api/cron/sync` accepts only `Authorization: Bearer $CRON_SECRET`. The app password does not open it.
 - All users share one data set. Give the password only to people who can see all of it.
 
-To move from Lunch Money, export your transactions as CSV in Lunch Money. Then import the file on the Accounts page. The import creates accounts, categories, and groups by name. A second import of the same file adds nothing.
+To move from another finance app (for example, Lunch Money), export your transactions as CSV. Then import the file on the Accounts page. The import creates accounts, categories, and groups by name. A second import of the same file adds nothing.
 
 ## How totals work
 

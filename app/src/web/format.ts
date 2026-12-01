@@ -1,9 +1,6 @@
 import type { Dimension, Metric } from "./api";
 
-let currency = "USD";
-export const setCurrency = (c: string) => {
-  currency = c;
-};
+const currency = "USD";
 
 export const money = (v: number | null | undefined, digits = 0) =>
   v == null

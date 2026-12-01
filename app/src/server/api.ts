@@ -217,7 +217,6 @@ const ROUTES: [string, string, Handler][] = [
         one(db, "SELECT MIN(date) AS start, MAX(date) AS end FROM transactions"),
       ]);
       return {
-        currency: settings.currency,
         plaid_configured: Boolean(settings.plaidClientId),
         plaid_live: settings.plaidClientId !== "mock",
         plaid_env: settings.plaidEnv,
@@ -385,7 +384,7 @@ const ROUTES: [string, string, Handler][] = [
   [
     "POST",
     "transactions",
-    async ({ db, settings }, { body }) => {
+    async ({ db }, { body }) => {
       const b = TxnIn.parse(body);
       return {
         id: await scalar(
@@ -397,7 +396,7 @@ const ROUTES: [string, string, Handler][] = [
             b.account_id,
             b.date,
             b.amount,
-            settings.currency,
+            "USD",
             b.payee,
             b.payee,
             b.category_id ?? null,
@@ -674,7 +673,7 @@ const ROUTES: [string, string, Handler][] = [
   [
     "POST",
     "import/csv",
-    async ({ db, settings }, { body }) => importCsv(db, CsvImportSchema.parse(body), settings.currency),
+    async ({ db }, { body }) => importCsv(db, CsvImportSchema.parse(body)),
   ],
   [
     "GET",

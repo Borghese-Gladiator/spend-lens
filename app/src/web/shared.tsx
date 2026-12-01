@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+import { cn } from "@/lib/utils";
 
 import type { Drill, Meta, Txn } from "./api";
 import { api } from "./api";
@@ -58,57 +60,130 @@ export function Amount({ v }: { v: number }) {
   return <span className={`${NUM} ${v > 0 ? "text-success" : ""}`}>{money2(v)}</span>;
 }
 
+type ColId = "date" | "merchant" | "amount" | "category" | "account" | "tags";
+const COLS: Record<ColId, { label: string; sort?: string; right?: boolean }> = {
+  date: { label: "Date", sort: "date" },
+  merchant: { label: "Merchant", sort: "merchant" },
+  amount: { label: "Price", sort: "amount", right: true },
+  category: { label: "Category", sort: "category" },
+  account: { label: "Account", sort: "account" },
+  tags: { label: "Tags" },
+};
+const DEFAULT_ORDER = Object.keys(COLS) as ColId[];
+const ORDER_KEY = "txn-columns";
+
+function loadOrder(): ColId[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]") as ColId[];
+    return saved.length === DEFAULT_ORDER.length && DEFAULT_ORDER.every((c) => saved.includes(c)) ? saved : DEFAULT_ORDER;
+  } catch {
+    return DEFAULT_ORDER;
+  }
+}
+
 export function TransactionTable({
   items,
   onRowClick,
   selected,
   onToggle,
+  onToggleAll,
+  sort,
+  onSort,
   extra,
 }: {
   items: Txn[];
   onRowClick?: (t: Txn) => void;
   selected?: Set<number>;
   onToggle?: (id: number) => void;
+  onToggleAll?: (on: boolean) => void;
+  sort?: { sort: string; desc: boolean };
+  onSort?: (column: string) => void;
   extra?: (t: Txn) => React.ReactNode;
 }) {
+  const [order, setOrder] = useState<ColId[]>(loadOrder);
+  const [dragging, setDragging] = useState<ColId | null>(null);
+  const move = (to: ColId) => {
+    if (!dragging || dragging === to) return;
+    const next = order.filter((c) => c !== dragging);
+    next.splice(next.indexOf(to) + (order.indexOf(dragging) < order.indexOf(to) ? 1 : 0), 0, dragging);
+    setOrder(next);
+    try {
+      localStorage.setItem(ORDER_KEY, JSON.stringify(next));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const allOn = items.length > 0 && items.every((t) => selected?.has(t.id));
+
+  const cell = (t: Txn, c: ColId) => {
+    switch (c) {
+      case "date": return <TableCell key={c} className="text-muted-foreground">{t.date}</TableCell>;
+      case "merchant":
+        return (
+          <TableCell key={c} className="font-sans text-sm font-medium">
+            {t.merchant}
+            {t.is_pending && <Badge variant="outline" className="ml-1.5">pending</Badge>}
+            {t.txn_type === "transfer" && <Badge variant="outline" className="ml-1.5">transfer</Badge>}
+          </TableCell>
+        );
+      case "amount": return <TableCell key={c} className="text-right"><Amount v={t.amount} /></TableCell>;
+      case "category": return <TableCell key={c} className="font-sans text-sm">{t.category}</TableCell>;
+      case "account": return <TableCell key={c} className="font-sans text-sm text-muted-foreground">{t.account}</TableCell>;
+      case "tags":
+        return (
+          <TableCell key={c}>
+            <div className="flex gap-1">{t.tags.map((g) => <Badge key={g} variant="secondary">{g}</Badge>)}</div>
+          </TableCell>
+        );
+    }
+  };
+
   return (
-    <Table className="min-w-[600px] text-sm">
+    <Table className="min-w-[640px]">
       <TableHeader>
         <TableRow>
-          {onToggle && <TableHead aria-label="Select" />}
-          <TableHead>Date</TableHead>
-          <TableHead>Merchant</TableHead>
-          <TableHead>Category</TableHead>
-          <TableHead>Account</TableHead>
-          <TableHead>Tags</TableHead>
-          <TableHead className="text-right">Amount</TableHead>
+          {onToggle && (
+            <TableHead className="w-10">
+              <Checkbox aria-label="Select all" checked={allOn} onCheckedChange={(on) => onToggleAll?.(on === true)} />
+            </TableHead>
+          )}
+          {order.map((c) => {
+            const col = COLS[c];
+            const active = sort && col.sort === sort.sort;
+            return (
+              <TableHead
+                key={c}
+                draggable
+                onDragStart={() => setDragging(c)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => move(c)}
+                onDragEnd={() => setDragging(null)}
+                aria-sort={active ? (sort.desc ? "descending" : "ascending") : undefined}
+                className={cn("cursor-grab select-none", col.right && "text-right", dragging === c && "opacity-40")}
+              >
+                {col.sort && onSort ? (
+                  <button type="button" className={cn("inline-flex items-center gap-1 uppercase hover:text-foreground", active && "text-foreground")} onClick={() => onSort(col.sort!)}>
+                    {col.label}
+                    {active ? (sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />) : <ArrowUpDown className="size-3 opacity-40" />}
+                  </button>
+                ) : (
+                  col.label
+                )}
+              </TableHead>
+            );
+          })}
           {extra && <TableHead />}
         </TableRow>
       </TableHeader>
       <TableBody>
         {items.map((t) => (
-          <TableRow key={t.id} onClick={() => onRowClick?.(t)} className={onRowClick ? "cursor-pointer" : undefined}>
+          <TableRow key={t.id} data-state={selected?.has(t.id) ? "selected" : undefined} onClick={() => onRowClick?.(t)} className={cn("h-12", onRowClick && "cursor-pointer")}>
             {onToggle && (
               <TableCell onClick={(e) => e.stopPropagation()}>
-                <Checkbox
-                  aria-label={`Select ${t.merchant}`}
-                  checked={selected?.has(t.id) ?? false}
-                  onCheckedChange={() => onToggle(t.id)}
-                />
+                <Checkbox aria-label={`Select ${t.merchant}`} checked={selected?.has(t.id) ?? false} onCheckedChange={() => onToggle(t.id)} />
               </TableCell>
             )}
-            <TableCell className="whitespace-nowrap">{t.date}</TableCell>
-            <TableCell>
-              {t.merchant}
-              {t.is_pending && <Badge variant="outline" className="ml-1.5">pending</Badge>}
-              {t.txn_type === "transfer" && <Badge variant="outline" className="ml-1.5">transfer</Badge>}
-            </TableCell>
-            <TableCell>{t.category}</TableCell>
-            <TableCell className="text-muted-foreground">{t.account}</TableCell>
-            <TableCell>
-              <div className="flex gap-1">{t.tags.map((g) => <Badge key={g} variant="secondary">{g}</Badge>)}</div>
-            </TableCell>
-            <TableCell className="text-right"><Amount v={t.amount} /></TableCell>
+            {order.map((c) => cell(t, c))}
             {extra && <TableCell onClick={(e) => e.stopPropagation()}>{extra(t)}</TableCell>}
           </TableRow>
         ))}

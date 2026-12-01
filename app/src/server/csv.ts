@@ -1,7 +1,7 @@
 /**
  * CSV import with header aliases and idempotent dedupe.
  *
- * Works with the Lunch Money transaction export and most bank exports.
+ * Works with most bank and finance app exports.
  * Dedupe key: the file's own id column when present, otherwise a hash of
  * (account, date, amount, payee) plus how many times that tuple already appeared in the file.
  */
@@ -112,7 +112,7 @@ async function accountFor(db: Db, name: string, currency: string, created: strin
   );
 }
 
-export async function importCsv(db: Db, req: CsvImportRequest, currency: string) {
+export async function importCsv(db: Db, req: CsvImportRequest) {
   const [headers, ...body] = parseCsv(req.csv_text.replace(/^﻿/, ""));
   if (!headers) throw new BadRequest("the file has no header row");
   const lowered = new Map(headers.map((h, i) => [h.trim().toLowerCase(), i]));
@@ -149,7 +149,7 @@ export async function importCsv(db: Db, req: CsvImportRequest, currency: string)
           cents = Math.abs(credit) - Math.abs(debit);
         }
         const amount = (cents / 100).toFixed(2);
-        const rowCurrency = (get("currency") || currency).toUpperCase();
+        const rowCurrency = (get("currency") || "USD").toUpperCase();
         const accountId =
           req.account_id ?? (await accountFor(t, get("account") || "Imported", rowCurrency, created));
         const payee = get("payee") || null;
