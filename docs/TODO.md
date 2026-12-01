@@ -41,9 +41,19 @@ The icons come from a read of the code and the PRDs. No icon is a browser result
 
 ### 3. UI revamp (PRD 10)
 
+- 🔍 [x] **Shell update from the wireframe.** Breadcrumb, sidebar brand block, signed-in dot, count badge on Transactions, and a status dot on Accounts.
+- 🔍 [x] **Transactions quick filters.** Uncategorized, Unreviewed, and Pending chips with counts, a "Showing N of M" line, and a Clear all link.
 - ⬜ [ ] **UI/UX design pass.** Review each page for layout, spacing, empty states, and loading states. Make one list of fixes, and then do them.
 - ⬜ [ ] **Mobile support.** Make each page responsive! Make tables scroll or stack on small screens. Make drawers full screen on phones. Test on iOS Safari and Android Chrome.
 - 🟡 [ ] **PWA.** The manifest and icons exist. Check install and the login cookie in the installed app. Show an offline message with no cached data. Do not cache `/api/` responses, because they contain bank data.
+
+Wireframe parts that we do not build:
+
+- Net cashflow and top spending category cards. Explore has summary cards.
+- "Next billing cycle" and "Auto-sync active". The app has no recurring items, and sync runs on a cron.
+- A "Potential duplicate" banner as a new feature. The duplicates list exists.
+- A user name and email. The app has one shared password and no user accounts.
+- A dark theme as the default. Keep the current theme setting.
 
 ### 4. Bug bash
 
