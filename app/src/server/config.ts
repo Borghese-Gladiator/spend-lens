@@ -7,6 +7,7 @@ export interface Settings {
   currency: string;
   appSecretKey: string;
   cronSecret: string;
+  sessionSecret: string;
   plaidClientId: string;
   plaidSecret: string;
   plaidEnv: "sandbox" | "production";
@@ -25,6 +26,7 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     currency: env.CURRENCY ?? "USD",
     appSecretKey: env.APP_SECRET_KEY || derive(env.ROOT_SECRET, "app-secret-key"),
     cronSecret: env.CRON_SECRET || derive(env.ROOT_SECRET, "cron-secret"),
+    sessionSecret: env.SESSION_SECRET || derive(env.ROOT_SECRET, "session-secret"),
     plaidClientId: env.PLAID_CLIENT_ID ?? "",
     plaidSecret: env.PLAID_SECRET ?? "",
     plaidEnv: env.PLAID_ENV === "production" ? "production" : "sandbox",

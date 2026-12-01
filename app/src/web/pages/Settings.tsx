@@ -429,7 +429,7 @@ export function Settings() {
           <a className="text-sm text-primary hover:underline" href="#transactions">Export transactions (Transactions → Export CSV)</a>
           <Button variant="outline" className="border-destructive text-destructive" onClick={async () => {
             if (prompt('This deletes every account, transaction, category and bank connection. Type "delete" to continue.') !== "delete") return;
-            await api("/data/delete-all", {});
+            await api("/data/delete-all", { confirm: "delete" });
             saved();
           }}>Delete all data</Button>
         </div>

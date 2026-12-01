@@ -20,6 +20,7 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       APP_PASSWORD: "e2e-password",
+      LOGINS_PER_MINUTE: "1000",
       ROOT_SECRET: "e2e-root-secret",
       PGLITE_DIR: ".data/e2e-pglite",
       DATABASE_URL: "",
