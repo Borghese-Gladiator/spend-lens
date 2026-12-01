@@ -6,7 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "Spend Lens" };
-export const viewport: Viewport = { themeColor: "#2a78d6" };
+export const viewport: Viewport = { themeColor: "#1f1f1f" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

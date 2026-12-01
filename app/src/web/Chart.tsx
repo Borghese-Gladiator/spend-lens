@@ -1,29 +1,18 @@
 import * as echarts from "echarts";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 
 import type { ChartKind, Dimension, Metric, QueryRow } from "./api";
 import { TIME_DIMS } from "./api";
 import { compactMoney, dimValue, metricValue } from "./format";
 
-const LIGHT = {
-  series: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"],
-  surface: "#fcfcfb",
-  ink: "#0b0b0b",
-  ink2: "#52514e",
-  muted: "#898781",
-  grid: "#e1e0d9",
-  axis: "#c3c2b7",
-  other: "#c3c2b7",
-};
-const DARK = {
-  series: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"],
-  surface: "#1a1a19",
-  ink: "#f0efec",
+const THEME = {
+  series: ["#fdb913", "#3dd68c", "#f25f6c", "#5b7be8", "#4ecdc4", "#e87ba4", "#9085e9", "#e0786f"],
+  surface: "#2f2f2f",
+  ink: "#f5f5f4",
   ink2: "#c3c2b7",
-  muted: "#898781",
-  grid: "#2c2c2a",
-  axis: "#383835",
-  other: "#52514e",
+  grid: "#404040",
+  axis: "#525252",
+  other: "#6b6b68",
 };
 const MAX_SERIES = 8;
 
@@ -45,17 +34,9 @@ export function resolveKind(kind: ChartKind, dims: Dimension[]): Exclude<ChartKi
   return time ? "line" : "bar";
 }
 
-const DARK_QUERY = "(prefers-color-scheme: dark)";
-const subscribeDark = (cb: () => void) => {
-  const m = matchMedia(DARK_QUERY);
-  m.addEventListener("change", cb);
-  return () => m.removeEventListener("change", cb);
-};
-
 export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal, onPick }: ChartProps) {
   const el = useRef<HTMLDivElement>(null);
-  const dark = useSyncExternalStore(subscribeDark, () => matchMedia(DARK_QUERY).matches, () => false);
-  const t = dark ? DARK : LIGHT;
+  const t = THEME;
 
   useEffect(() => {
     if (!el.current) return;
@@ -73,7 +54,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
     };
     const base = {
       animationDuration: 200,
-      textStyle: { fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", color: t.ink2 },
+      textStyle: { fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace", color: t.ink2 },
       grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     };
 
@@ -234,7 +215,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
       ro.disconnect();
       chart.dispose();
     };
-  }, [rows, dimensions, metric, kind, horizontal, onPick, t]);
+  }, [rows, dimensions, metric, kind, horizontal, onPick]);
 
   return <div ref={el} style={{ height, width: "100%", cursor: onPick ? "pointer" : undefined }} />;
 }

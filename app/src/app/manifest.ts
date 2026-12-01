@@ -6,8 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Spend Lens",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#2a78d6",
+    background_color: "#262626",
+    theme_color: "#1f1f1f",
     icons: [
       { src: "/icons/android-chrome-192x192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/android-chrome-512x512.png", sizes: "512x512", type: "image/png" },
