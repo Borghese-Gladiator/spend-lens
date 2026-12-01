@@ -18,6 +18,7 @@
     "esModuleInterop": true,
     "allowJs": false,
     "incremental": true,
+    "tsBuildInfoFile": "./.next/cache/tsconfig.tsbuildinfo",
     "noEmit": true,
     "plugins": [
       {

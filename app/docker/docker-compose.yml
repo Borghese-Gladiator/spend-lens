@@ -1,10 +1,12 @@
 services:
   app:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     ports:
       - "3000:3000"
     env_file:
-      - path: .env
+      - path: ../.env
         required: false
     environment:
       DATABASE_URL: postgres://spend:spend@postgres:5432/spend
