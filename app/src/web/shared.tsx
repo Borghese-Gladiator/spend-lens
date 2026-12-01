@@ -52,7 +52,7 @@ export function LoadState({
   return null;
 }
 
-export const NUM = "tabular-nums whitespace-nowrap";
+export const NUM = "font-mono tabular-nums whitespace-nowrap";
 
 export function Amount({ v }: { v: number }) {
   return <span className={`${NUM} ${v > 0 ? "text-success" : ""}`}>{money2(v)}</span>;
@@ -187,9 +187,9 @@ export function useMeta() {
 
 export function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
-    <section aria-labelledby={id} className="min-w-0 rounded-xl border bg-card p-4 text-card-foreground shadow-sm">
-      <h2 id={id} className="mb-3 text-base font-semibold">{title}</h2>
-      {children}
+    <section aria-labelledby={id} className="min-w-0 rounded-md bg-card text-card-foreground">
+      <h2 id={id} className="border-b px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
+      <div className="p-4">{children}</div>
     </section>
   );
 }
@@ -197,7 +197,7 @@ export function Section({ title, children, id }: { title: string; children: Reac
 export function PageHead({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="text-3xl font-bold">{title}</h1>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );

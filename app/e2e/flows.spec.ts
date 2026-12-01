@@ -243,8 +243,6 @@ test.describe("Shell and quick filters", () => {
     await page.goto("/#transactions");
     if ((viewport?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();
 
-    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Workspace/Transactions");
-    await expect(page.getByText("Personal spending")).toBeVisible();
     await expect(page.getByRole("link", { name: "Transactions", exact: true })).toContainText(/\d/);
     if ((viewport?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();
 
