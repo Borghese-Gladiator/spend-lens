@@ -1,4 +1,4 @@
-import { Menu } from "lucide-react";
+import { Menu, MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -6,10 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { AskDrawer } from "./AskDrawer";
 import { api, type Drill } from "./api";
 import { setCurrency } from "./format";
 import { Accounts } from "./pages/Accounts";
-import { Explore } from "./pages/Explore";
+import { Analysis } from "./pages/Analysis";
 import { Overview } from "./pages/Overview";
 import { Settings } from "./pages/Settings";
 import { Transactions } from "./pages/Transactions";
@@ -19,8 +20,8 @@ import { TxnDetail } from "./TxnDetail";
 
 const PAGES = {
   overview: { label: "Overview", el: Overview },
-  explore: { label: "Explore", el: Explore },
   transactions: { label: "Transactions", el: Transactions },
+  analysis: { label: "Analysis", el: Analysis },
   trips: { label: "Trips", el: Trips },
   accounts: { label: "Accounts", el: Accounts },
   settings: { label: "Settings", el: Settings },
@@ -45,6 +46,7 @@ export default function App() {
   const [txnId, setTxnId] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
   const [opened, setOpened] = useState(false);
+  const [asking, setAsking] = useState(false);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const closeDrill = useCallback(() => setDrill(null), []);
   const [broken, setBroken] = useState<string[]>([]);
@@ -85,8 +87,8 @@ export default function App() {
       aria-current={page === id ? "page" : undefined}
       onClick={() => setOpened(false)}
       className={cn(
-        "flex items-center gap-2 border-b-2 border-transparent px-3 py-3 text-sm font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground md:h-full md:py-0",
-        page === id && "border-primary text-primary hover:text-primary",
+        "flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground",
+        page === id && "bg-accent text-primary hover:text-primary",
       )}
     >
       {PAGES[id].label}
@@ -100,21 +102,31 @@ export default function App() {
 
   return (
     <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump }}>
-      <div className="min-h-screen">
-        <header className="sticky top-0 z-30 border-b bg-header">
-          <div className="mx-auto flex h-14 max-w-screen-xl items-center gap-4 px-4">
-            <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Toggle navigation" onClick={() => setOpened(!opened)}>
-              <Menu />
+      <div className="min-h-screen md:pl-56">
+        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b bg-header px-4">
+          <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Toggle navigation" onClick={() => setOpened(!opened)}>
+            <Menu />
+          </Button>
+          <span className="font-semibold md:hidden">{PAGES[page].label}</span>
+          {meta?.ask_configured && (
+            <Button variant="outline" size="sm" className="ml-auto" onClick={() => setAsking(true)}>
+              <MessageSquare /> Ask
             </Button>
-            <a href="#overview" className="flex items-center gap-2">
-              <Badge aria-hidden="true">SL</Badge>
-              <span className="font-bold">Spend Lens</span>
-            </a>
-            <nav aria-label="Main" className="ml-4 hidden h-full items-stretch md:flex">{links}</nav>
-            <Button variant="ghost" size="sm" className="ml-auto uppercase tracking-wide" onClick={signOut}>Sign out</Button>
-          </div>
-          {opened && <nav aria-label="Main" className="flex flex-col border-t px-2 pb-2 md:hidden">{links}</nav>}
+          )}
         </header>
+        <aside
+          className={cn(
+            "fixed bottom-0 left-0 z-20 w-full flex-col gap-1 bg-header p-2 md:inset-y-0 md:z-40 md:flex md:w-56 md:border-r",
+            opened ? "top-12 flex" : "hidden",
+          )}
+        >
+          <a href="#overview" className="flex items-center gap-2 px-2 pb-3">
+            <Badge aria-hidden="true">SL</Badge>
+            <span className="font-bold">Spend Lens</span>
+          </a>
+          <nav aria-label="Main" className="flex flex-col gap-1">{links}</nav>
+          <Button variant="ghost" size="sm" className="mt-auto justify-start" onClick={signOut}>Sign out</Button>
+        </aside>
         <main>
           {broken.length > 0 && page !== "accounts" && (
             <Alert variant="destructive" role="alert" className="rounded-none border-x-0">
@@ -140,6 +152,7 @@ export default function App() {
           )}
         </main>
       </div>
+      {asking && <AskDrawer onClose={() => setAsking(false)} />}
       {drill && !txnId && <DrilldownDrawer drill={drill} onClose={closeDrill} />}
       {txnId && <TxnDetail id={txnId} onClose={() => setTxnId(null)} />}
     </Ctx.Provider>

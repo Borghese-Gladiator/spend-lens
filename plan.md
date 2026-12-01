@@ -1,24 +1,30 @@
-# UI revamp
+# Simplify the UI
 
 ## Brief
-Change the app to the Lunch Money look. Use a top bar instead of a sidebar. Use a gray dark theme with an amber accent. Use a monospace font for data. Keep the mobile layout.
+Make each page simple. Move the navigation to a left sidebar. Put the Ask chatbot in a right drawer. Make the Transactions table clean, sortable, and reorderable.
 
 ## Changes
-- `globals.css`: one dark theme. Gray surfaces, amber primary, mono font token.
-- `App.tsx`: replace the sidebar with a top bar. Show the brand, the page links, and Sign out. On mobile, the "Toggle navigation" button opens a menu. Remove the breadcrumb.
-- `Chart.tsx`: use one dark palette from the reference colors. Use the mono font.
-- `shared.tsx`, `table.tsx`: uppercase small table headers. Mono data cells. Section header with a bottom line.
-- `layout.tsx`, `manifest.ts`: update the theme color.
-- `e2e/flows.spec.ts`: remove the breadcrumb assertion.
+- `App.tsx`: left sidebar with the page links and Sign out. On mobile, the sidebar opens from the "Toggle navigation" button. Add an "Ask" button that opens the right drawer.
+- `AskDrawer.tsx` (new): right drawer with a question box. It shows the answer as a chart and a short note.
+- `Overview.tsx`: date range and one chart, Spending by category. Nothing else.
+- `Analysis.tsx` (new, replaces `Explore.tsx`): one date range and fixed reports. Reports: spending by month, spending by category, top merchants, what changed vs the previous period.
+- `Explore.tsx`: delete.
+- `Transactions.tsx`: top row has the search box, a Filters button, and a "More" menu (Add, Export, Duplicates). Quick filter chips move into the Filters popover.
+- `shared.tsx` `TransactionTable`: click a header to sort. Drag a header to reorder. Default order is Date, Merchant, Amount, Category, Account, Tags. The order is saved in the browser. A header checkbox selects all rows. A bar appears when rows are selected, for bulk edit.
+- `tests/e2e`: update the tests for the new pages and controls.
 
 ## Tests
 ### unit
 - `npm run check-types`
 - `npm test`
+- `npm run test:e2e`
 
 ### manual
-1. Run `npm run dev` and sign in.
-2. Open each page at 1280 px width. Check the top bar, the amber active link, and the gray cards.
-3. Resize to 390 px. Check that the "Toggle navigation" button opens the menu and a link closes it.
-4. Check that tables scroll sideways and the charts fit the screen.
-5. Run `npm run test:e2e`.
+1. Run the app and sign in.
+2. Check that the sidebar shows on desktop and opens from the menu button at 390 px.
+3. Open Overview. Check that it shows only the date range and the category chart.
+4. Open Analysis. Change the date range. Check that all four reports update.
+5. Open Transactions. Click the Amount header twice. Check the sort order flips.
+6. Drag the Amount header before the Merchant header. Reload. Check that the order stays.
+7. Select two rows. Check that the bulk bar shows. Set a category.
+8. Click Ask. Ask "top merchants". Check that the drawer shows a chart.

@@ -4,8 +4,8 @@ const PASSWORD = "e2e-password";
 
 const PAGES = [
   ["overview", "Overview"],
-  ["explore", "Explore"],
   ["transactions", "Transactions"],
+  ["analysis", "Analysis"],
   ["accounts", "Accounts"],
   ["settings", "Settings"],
 ] as const;
@@ -26,8 +26,8 @@ async function signIn(page: Page) {
 }
 
 async function openNav(page: Page) {
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   if ((page.viewportSize()?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
 test.describe("login", () => {
@@ -45,6 +45,7 @@ test.describe("login", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await openNav(page);
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto("/");
@@ -89,20 +90,33 @@ test.describe("flows on seeded demo data", () => {
     await expect(page.getByRole("button", { name: "Reconnect" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sync now" }).first()).toBeVisible();
     await page.goto("/#transactions");
-    await page.getByRole("button", { name: "Possible duplicates" }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Possible duplicates" }).click();
     await expect(page.getByRole("button", { name: "Keep bank row" }).first()).toBeVisible();
   });
 
-  test("Explore: Ask builds a query and the chart area renders", async ({ page }) => {
+  test("Ask: the right drawer answers a question with a chart", async ({ page }) => {
     const problems = watch(page);
     await signIn(page);
-    await page.goto("/#explore");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     await page.getByRole("textbox", { name: /ask/i }).fill("top merchants");
-    await page.getByRole("button", { name: "Build query" }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).last().click();
     await expect(page.getByText(/\(Mock\)/)).toBeVisible();
-    await expect(page.getByText(/^10 groups/)).toBeVisible();
     await expect(page.locator("svg text", { hasText: "Landlord LLC" }).first()).toBeAttached();
     expect(problems).toEqual([]);
+  });
+
+  test("Transactions: sort by a header and select all rows", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/#transactions");
+    const header = page.getByRole("columnheader", { name: /Price/ });
+    await header.getByRole("button").click();
+    await expect(header).toHaveAttribute("aria-sort", "ascending");
+    await header.getByRole("button").click();
+    await expect(header).toHaveAttribute("aria-sort", "descending");
+    await page.getByRole("checkbox", { name: "Select all" }).click();
+    await expect(page.getByText(/^\d+ selected$/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
   });
 
   test("Settings: add a category and see it in the list", async ({ page }) => {
