@@ -24,7 +24,7 @@ beforeEach(async () => {
   db = await memoryDb();
 });
 
-const run = (text: string, kw: object = {}) => importCsv(db, CsvImportSchema.parse({ csv_text: text, ...kw }), "USD");
+const run = (text: string, kw: object = {}) => importCsv(db, CsvImportSchema.parse({ csv_text: text, ...kw }));
 
 it("imports the Lunch Money export and skips it the second time", async () => {
   const first = await run(LUNCH_MONEY);

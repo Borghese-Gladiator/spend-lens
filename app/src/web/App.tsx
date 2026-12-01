@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 
 import { AskDrawer } from "./AskDrawer";
 import { api, type Drill } from "./api";
-import { setCurrency } from "./format";
 import { Accounts } from "./pages/Accounts";
 import { Analysis } from "./pages/Analysis";
 import { Overview } from "./pages/Overview";
@@ -65,9 +64,6 @@ export default function App() {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  useEffect(() => {
-    if (meta) setCurrency(meta.currency);
-  }, [meta]);
   useEffect(() => {
     if (version) reloadMeta();
   }, [version, reloadMeta]);
@@ -143,7 +139,7 @@ export default function App() {
             <div className="mx-auto max-w-screen-xl px-4 py-6">
               <div className="rounded-xl border p-8 text-center">
                 <h2 className="mb-2 text-lg font-semibold">No data yet</h2>
-                <p className="mb-4 text-muted-foreground">Connect a bank or import a CSV file (for example, your Lunch Money export) on the Accounts page.</p>
+                <p className="mb-4 text-muted-foreground">Connect a bank or import a CSV file on the Accounts page.</p>
                 <Button asChild><a href="#accounts">Go to Accounts</a></Button>
               </div>
             </div>

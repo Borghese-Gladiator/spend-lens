@@ -412,7 +412,7 @@ function CsvImport({ onDone }: { onDone: () => void }) {
   return (
     <Section title="Import a CSV file">
       <p className="mb-3 text-sm text-muted-foreground">
-        Works with the Lunch Money transaction export and most bank exports. If the file has an account column, accounts
+        Works with most bank and finance app exports. If the file has an account column, accounts
         are created by name. A second import of the same file adds nothing.
       </p>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
