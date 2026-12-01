@@ -1,6 +1,5 @@
 import * as echarts from "echarts";
-import { useComputedColorScheme } from "@mantine/core";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { ChartKind, Dimension, Metric, QueryRow } from "./api";
 import { TIME_DIMS } from "./api";
@@ -46,9 +45,16 @@ export function resolveKind(kind: ChartKind, dims: Dimension[]): Exclude<ChartKi
   return time ? "line" : "bar";
 }
 
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+const subscribeDark = (cb: () => void) => {
+  const m = matchMedia(DARK_QUERY);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+
 export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal, onPick }: ChartProps) {
   const el = useRef<HTMLDivElement>(null);
-  const dark = useComputedColorScheme("light") === "dark";
+  const dark = useSyncExternalStore(subscribeDark, () => matchMedia(DARK_QUERY).matches, () => false);
   const t = dark ? DARK : LIGHT;
 
   useEffect(() => {

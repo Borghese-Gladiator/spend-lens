@@ -1,5 +1,12 @@
-import { Alert, Badge, Button, Center, Checkbox, Drawer, Group, Loader, Table, Text, Title } from "@mantine/core";
+import { Loader2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import type { Drill, Meta, Txn } from "./api";
 import { api } from "./api";
@@ -39,14 +46,16 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 export function LoadState({
   loading, error, empty, emptyText = "No transactions match these filters.",
 }: { loading?: boolean; error?: string | null; empty?: boolean; emptyText?: string }) {
-  if (error) return <Alert color="red" role="alert" my="md">{error}</Alert>;
-  if (loading) return <Center p="xl"><Loader size="sm" aria-label="Loading" /></Center>;
-  if (empty) return <Text c="dimmed" ta="center" p="xl">{emptyText}</Text>;
+  if (error) return <Alert variant="destructive" role="alert" className="my-4">{error}</Alert>;
+  if (loading) return <div className="grid place-items-center p-8"><Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" /></div>;
+  if (empty) return <p className="p-8 text-center text-muted-foreground">{emptyText}</p>;
   return null;
 }
 
+export const NUM = "tabular-nums whitespace-nowrap";
+
 export function Amount({ v }: { v: number }) {
-  return <Text span inherit c={v > 0 ? "teal" : undefined} style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{money2(v)}</Text>;
+  return <span className={`${NUM} ${v > 0 ? "text-success" : ""}`}>{money2(v)}</span>;
 }
 
 export function TransactionTable({
@@ -63,50 +72,62 @@ export function TransactionTable({
   extra?: (t: Txn) => React.ReactNode;
 }) {
   return (
-    <Table.ScrollContainer minWidth={600}>
-      <Table highlightOnHover={!!onRowClick} fz="sm">
-        <Table.Thead>
-          <Table.Tr>
-            {onToggle && <Table.Th aria-label="Select" />}
-            <Table.Th>Date</Table.Th>
-            <Table.Th>Merchant</Table.Th>
-            <Table.Th>Category</Table.Th>
-            <Table.Th>Account</Table.Th>
-            <Table.Th>Tags</Table.Th>
-            <Table.Th ta="right">Amount</Table.Th>
-            {extra && <Table.Th />}
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {items.map((t) => (
-            <Table.Tr key={t.id} onClick={() => onRowClick?.(t)} style={onRowClick ? { cursor: "pointer" } : undefined}>
-              {onToggle && (
-                <Table.Td onClick={(e) => e.stopPropagation()}>
-                  <Checkbox
-                    aria-label={`Select ${t.merchant}`}
-                    checked={selected?.has(t.id) ?? false}
-                    onChange={() => onToggle(t.id)}
-                  />
-                </Table.Td>
-              )}
-              <Table.Td style={{ whiteSpace: "nowrap" }}>{t.date}</Table.Td>
-              <Table.Td>
-                {t.merchant}
-                {t.is_pending && <Badge variant="outline" color="gray" size="xs" ml={6}>pending</Badge>}
-                {t.txn_type === "transfer" && <Badge variant="outline" color="gray" size="xs" ml={6}>transfer</Badge>}
-              </Table.Td>
-              <Table.Td>{t.category}</Table.Td>
-              <Table.Td c="dimmed">{t.account}</Table.Td>
-              <Table.Td>
-                <Group gap={4}>{t.tags.map((g) => <Badge key={g} variant="light" size="xs">{g}</Badge>)}</Group>
-              </Table.Td>
-              <Table.Td ta="right"><Amount v={t.amount} /></Table.Td>
-              {extra && <Table.Td onClick={(e) => e.stopPropagation()}>{extra(t)}</Table.Td>}
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <Table className="min-w-[600px] text-sm">
+      <TableHeader>
+        <TableRow>
+          {onToggle && <TableHead aria-label="Select" />}
+          <TableHead>Date</TableHead>
+          <TableHead>Merchant</TableHead>
+          <TableHead>Category</TableHead>
+          <TableHead>Account</TableHead>
+          <TableHead>Tags</TableHead>
+          <TableHead className="text-right">Amount</TableHead>
+          {extra && <TableHead />}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((t) => (
+          <TableRow key={t.id} onClick={() => onRowClick?.(t)} className={onRowClick ? "cursor-pointer" : undefined}>
+            {onToggle && (
+              <TableCell onClick={(e) => e.stopPropagation()}>
+                <Checkbox
+                  aria-label={`Select ${t.merchant}`}
+                  checked={selected?.has(t.id) ?? false}
+                  onCheckedChange={() => onToggle(t.id)}
+                />
+              </TableCell>
+            )}
+            <TableCell className="whitespace-nowrap">{t.date}</TableCell>
+            <TableCell>
+              {t.merchant}
+              {t.is_pending && <Badge variant="outline" className="ml-1.5">pending</Badge>}
+              {t.txn_type === "transfer" && <Badge variant="outline" className="ml-1.5">transfer</Badge>}
+            </TableCell>
+            <TableCell>{t.category}</TableCell>
+            <TableCell className="text-muted-foreground">{t.account}</TableCell>
+            <TableCell>
+              <div className="flex gap-1">{t.tags.map((g) => <Badge key={g} variant="secondary">{g}</Badge>)}</div>
+            </TableCell>
+            <TableCell className="text-right"><Amount v={t.amount} /></TableCell>
+            {extra && <TableCell onClick={(e) => e.stopPropagation()}>{extra(t)}</TableCell>}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+export function Panel({ title, subtitle, onClose, children }: { title: React.ReactNode; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl">
+        <SheetHeader>
+          <SheetTitle className="text-lg">{title}</SheetTitle>
+          <SheetDescription asChild><div>{subtitle}</div></SheetDescription>
+        </SheetHeader>
+        <div className="px-4 pb-6">{children}</div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -130,22 +151,10 @@ export function DrilldownDrawer({ drill, onClose }: { drill: Drill; onClose: () 
       }
     : undefined;
   return (
-    <Drawer
-      opened
+    <Panel
+      title={drill.title}
+      subtitle={data && <>{data.count} transactions · {money2(data.total)}</>}
       onClose={onClose}
-      position="right"
-      size="xl"
-      closeButtonProps={{ "aria-label": "Close" }}
-      title={
-        <div>
-          <Title order={2} size="h4">{drill.title}</Title>
-          {data && (
-            <Text c="dimmed" size="sm">
-              {data.count} transactions · {money2(data.total)}
-            </Text>
-          )}
-        </div>
-      }
     >
       <LoadState loading={loading} error={error} empty={data?.count === 0} />
       {data && data.count > 0 && (
@@ -155,7 +164,7 @@ export function DrilldownDrawer({ drill, onClose }: { drill: Drill; onClose: () 
           extra={
             onExclude
               ? (t) => (
-                  <Button size="compact-xs" variant="default" title="Leave this transaction out of the analysis" onClick={() => onExclude(t.id)}>
+                  <Button size="xs" variant="outline" title="Leave this transaction out of the analysis" onClick={() => onExclude(t.id)}>
                     Exclude
                   </Button>
                 )
@@ -163,7 +172,7 @@ export function DrilldownDrawer({ drill, onClose }: { drill: Drill; onClose: () 
           }
         />
       )}
-    </Drawer>
+    </Panel>
   );
 }
 
@@ -174,4 +183,22 @@ export function useMeta() {
     reloadMeta();
   }, [reloadMeta]);
   return { meta, reloadMeta };
+}
+
+export function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+  return (
+    <section aria-labelledby={id} className="min-w-0 rounded-xl border bg-card p-4 text-card-foreground shadow-sm">
+      <h2 id={id} className="mb-3 text-base font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function PageHead({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
 }

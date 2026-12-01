@@ -1,11 +1,18 @@
-import { Anchor, Button, Card, Checkbox, Group, Modal, Select, Stack, Table, Text, TextInput, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Field, Pick } from "@/components/pick";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import type { Category } from "../api";
 import { api } from "../api";
 import { money2 } from "../format";
-import { useApp } from "../shared";
+import { PageHead, Section, useApp } from "../shared";
 
 const EMPTY: Omit<Category, "id"> = { name: "", group_name: "", kind: "expense", exclude_from_totals: false, archived: false };
 
@@ -19,21 +26,21 @@ function CategoryRow({ cat, onSaved }: { cat: Category; onSaved: () => void }) {
   const [v, setV] = useState(cat);
   const dirty = JSON.stringify(v) !== JSON.stringify(cat);
   return (
-    <Table.Tr>
-      <Table.Td><TextInput size="xs" aria-label="Name" value={v.name} onChange={(e) => setV({ ...v, name: e.currentTarget.value })} /></Table.Td>
-      <Table.Td><TextInput size="xs" aria-label="Group" value={v.group_name ?? ""} onChange={(e) => setV({ ...v, group_name: e.currentTarget.value || null })} /></Table.Td>
-      <Table.Td>
-        <Select size="xs" aria-label="Kind" allowDeselect={false} data={KINDS} value={v.kind} onChange={(k) => k && setV({ ...v, kind: k as Category["kind"] })} w={120} />
-      </Table.Td>
-      <Table.Td><Checkbox aria-label="Exclude from totals" checked={v.exclude_from_totals} onChange={(e) => setV({ ...v, exclude_from_totals: e.currentTarget.checked })} /></Table.Td>
-      <Table.Td><Checkbox aria-label="Archived" checked={v.archived} onChange={(e) => setV({ ...v, archived: e.currentTarget.checked })} /></Table.Td>
-      <Table.Td>
-        <Button size="xs" variant="default" disabled={!dirty} onClick={async () => {
+    <TableRow>
+      <TableCell><Input aria-label="Name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></TableCell>
+      <TableCell><Input aria-label="Group" value={v.group_name ?? ""} onChange={(e) => setV({ ...v, group_name: e.target.value || null })} /></TableCell>
+      <TableCell>
+        <Pick aria-label="Kind" className="w-32" data={KINDS} value={v.kind} onChange={(k) => k && setV({ ...v, kind: k as Category["kind"] })} />
+      </TableCell>
+      <TableCell><Checkbox aria-label="Exclude from totals" checked={v.exclude_from_totals} onCheckedChange={(on) => setV({ ...v, exclude_from_totals: on === true })} /></TableCell>
+      <TableCell><Checkbox aria-label="Archived" checked={v.archived} onCheckedChange={(on) => setV({ ...v, archived: on === true })} /></TableCell>
+      <TableCell>
+        <Button size="xs" variant="outline" disabled={!dirty} onClick={async () => {
           await api(`/categories/${cat.id}`, { ...v, group_name: v.group_name || null }, "PUT");
           onSaved();
         }}>Save</Button>
-      </Table.Td>
-    </Table.Tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -160,31 +167,30 @@ function Rules() {
   };
 
   return (
-    <Card withBorder component="section" padding="md">
-      <Title order={2} size="h4" mb="xs">Rules</Title>
-      <Text c="dimmed" size="sm" mb="sm">
+    <Section title="Rules">
+      <p className="mb-3 text-sm text-muted-foreground">
         Rules run on new rows from CSV import and bank sync, in the order shown. A later rule wins over an earlier one.
         A rule never changes a row that you edited. Editing a rule does not change rows that it already changed.
-      </Text>
-      <Table fz="sm" aria-label="Rules list">
-        <Table.Thead>
-          <Table.Tr><Table.Th>When</Table.Th><Table.Th>Then set</Table.Th><Table.Th /></Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
+      </p>
+      <Table className="text-sm" aria-label="Rules list">
+        <TableHeader>
+          <TableRow><TableHead>When</TableHead><TableHead>Then set</TableHead><TableHead /></TableRow>
+        </TableHeader>
+        <TableBody>
           {rules.map((r) => {
             const [when, then] = describe(r);
             return (
-              <Table.Tr key={r.id}>
-                <Table.Td>{when}</Table.Td>
-                <Table.Td>{then}</Table.Td>
-                <Table.Td>
-                  <Group gap="xs" wrap="wrap">
-                    <Button size="xs" variant="default" onClick={async () => {
+              <TableRow key={r.id}>
+                <TableCell>{when}</TableCell>
+                <TableCell>{then}</TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="xs" variant="outline" onClick={async () => {
                       const p = await api<{ count: number; items: PreviewRow[] }>(`/rules/${r.id}/preview`, {});
                       setPreview({ id: r.id, ...p });
                       setStatus((s) => ({ ...s, [r.id]: `${p.count} matching ${p.count === 1 ? "row" : "rows"}` }));
                     }}>Preview</Button>
-                    <Button size="xs" variant="default" onClick={() => startEdit(r)}>Edit</Button>
+                    <Button size="xs" variant="outline" onClick={() => startEdit(r)}>Edit</Button>
                     <Button size="xs" onClick={async () => {
                       const a = await api<{ execution_id: number; changed: number }>(`/rules/${r.id}/apply`, {});
                       setExecs((e) => ({ ...e, [r.id]: a.execution_id }));
@@ -192,66 +198,69 @@ function Rules() {
                       bump();
                     }}>Apply to past transactions</Button>
                     {execs[r.id] && (
-                      <Button size="xs" variant="default" onClick={async () => {
+                      <Button size="xs" variant="outline" onClick={async () => {
                         const u = await api<{ restored: number }>(`/rule-executions/${execs[r.id]}/undo`, {});
                         setExecs(({ [r.id]: _, ...rest }) => rest);
                         setStatus((s) => ({ ...s, [r.id]: `Restored ${u.restored} ${u.restored === 1 ? "row" : "rows"}` }));
                         bump();
                       }}>Undo</Button>
                     )}
-                    <Button size="xs" variant="default" onClick={async () => {
+                    <Button size="xs" variant="outline" onClick={async () => {
                       await api(`/rules/${r.id}`, undefined, "DELETE");
                       if (editing?.id === r.id) reset();
                       if (preview?.id === r.id) setPreview(null);
                       load();
                     }}>Delete</Button>
-                    {status[r.id] && <Text size="sm" role="status">{status[r.id]}</Text>}
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
+                    {status[r.id] && <span className="text-sm" role="status">{status[r.id]}</span>}
+                  </div>
+                </TableCell>
+              </TableRow>
             );
           })}
-        </Table.Tbody>
+        </TableBody>
       </Table>
 
       {preview && (
-        <Stack gap={4} mt="md" aria-label="Rule preview">
-          <Group justify="space-between">
-            <Text size="sm" fw={600}>Rule {preview.id} matches {preview.count} {preview.count === 1 ? "row" : "rows"}{preview.count > 20 ? " (first 20 shown)" : ""}</Text>
-            <Button size="xs" variant="subtle" onClick={() => setPreview(null)}>Close preview</Button>
-          </Group>
+        <div className="mt-4 grid gap-1" aria-label="Rule preview">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold">Rule {preview.id} matches {preview.count} {preview.count === 1 ? "row" : "rows"}{preview.count > 20 ? " (first 20 shown)" : ""}</p>
+            <Button size="xs" variant="ghost" onClick={() => setPreview(null)}>Close preview</Button>
+          </div>
           {preview.items.length > 0 && (
-            <Table fz="xs" withRowBorders={false} verticalSpacing={2}>
-              <Table.Tbody>
+            <Table className="text-xs">
+              <TableBody>
                 {preview.items.slice(0, 20).map((p) => (
-                  <Table.Tr key={p.id}>
-                    <Table.Td>{p.date}</Table.Td>
-                    <Table.Td>{p.payee}</Table.Td>
-                    <Table.Td c="dimmed">{p.category ?? "Uncategorized"}</Table.Td>
-                    <Table.Td ta="right">{money2(p.amount)}</Table.Td>
-                  </Table.Tr>
+                  <TableRow key={p.id} className="border-0">
+                    <TableCell>{p.date}</TableCell>
+                    <TableCell>{p.payee}</TableCell>
+                    <TableCell className="text-muted-foreground">{p.category ?? "Uncategorized"}</TableCell>
+                    <TableCell className="text-right">{money2(p.amount)}</TableCell>
+                  </TableRow>
                 ))}
-              </Table.Tbody>
+              </TableBody>
             </Table>
           )}
-        </Stack>
+        </div>
       )}
 
       <form onSubmit={submit}>
-        <Text fw={600} size="sm" mt="md">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</Text>
-        <Group gap="sm" mt="xs" wrap="wrap" align="flex-end">
-          <TextInput label="Text contains" placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.currentTarget.value })} w={180} />
-          <TextInput label="Set merchant" placeholder="Starbucks" value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.currentTarget.value })} w={160} />
-          <Select label="Set category" searchable clearable data={meta?.categories.map((c) => ({ value: String(c.id), label: c.name })) ?? []} value={form.category} onChange={(v) => setForm({ ...form, category: v })} w={180} />
-          <Select label="Set type" clearable data={TYPES} value={form.type} onChange={(v) => setForm({ ...form, type: v })} w={190} />
-          <TextInput label="Add tags (comma separated)" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.currentTarget.value })} w={190} />
-          <Checkbox label="Mark reviewed" checked={form.reviewed} onChange={(e) => setForm({ ...form, reviewed: e.currentTarget.checked })} />
+        <p className="mt-4 text-sm font-semibold">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <Field label="Text contains" className="w-44">{(id) => <Input id={id} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
+          <Field label="Set merchant" className="w-40">{(id) => <Input id={id} placeholder="Starbucks" value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} />}</Field>
+          <Pick label="Set category" clearable className="w-44" data={meta?.categories.map((c) => ({ value: String(c.id), label: c.name })) ?? []} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
+          <Pick label="Set type" clearable className="w-48" data={TYPES} value={form.type} onChange={(v) => setForm({ ...form, type: v })} />
+          <Field label="Add tags (comma separated)" className="w-48">{(id) => <Input id={id} value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />}</Field>
+          <div className="flex h-9 items-center gap-2">
+            <Checkbox id="rule-reviewed" checked={form.reviewed} onCheckedChange={(on) => setForm({ ...form, reviewed: on === true })} />
+            <Label htmlFor="rule-reviewed">Mark reviewed</Label>
+          </div>
           <Button type="submit" disabled={!form.text && !editing}>{editing ? "Save rule" : "Add rule"}</Button>
-          {editing && <Button variant="default" onClick={reset}>Cancel</Button>}
-        </Group>
-        {err && <Text c="red" size="sm" mt="xs">{err}</Text>}
+          {editing && <Button type="button" variant="outline" onClick={reset}>Cancel</Button>}
+        </div>
+        {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
       </form>
-    </Card>
+    </Section>
   );
 }
 
@@ -300,61 +309,63 @@ function Merchants() {
   };
 
   return (
-    <Card withBorder component="section" padding="md">
-      <Title order={2} size="h4" mb="xs">Merchants</Title>
-      <Text c="dimmed" size="sm" mb="sm">
+    <Section title="Merchants">
+      <p className="mb-3 text-sm text-muted-foreground">
         Rename a merchant, or select several names and merge them into one. This makes a rule for each name, so new rows
         get the clean name too. The bank description is not changed.
-      </Text>
-      <Group gap="sm" mb="sm" wrap="wrap">
-        <TextInput placeholder="Search merchants" aria-label="Search merchants" value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={220} />
+      </p>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Input placeholder="Search merchants" aria-label="Search merchants" className="w-56" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Button disabled={picked.size < 2} onClick={() => open([...picked])}>Merge {picked.size > 1 ? `${picked.size} selected` : "selected"}</Button>
         {msg && (
-          <Group gap="xs" role="status">
-            <Text size="sm">{msg.text}</Text>
-            <Button size="xs" variant="default" onClick={async () => {
+          <div className="flex items-center gap-2" role="status">
+            <span className="text-sm">{msg.text}</span>
+            <Button size="xs" variant="outline" onClick={async () => {
               for (const id of msg.ids) await api(`/rule-executions/${id}/undo`, {});
               setMsg(null);
               bump();
               load();
             }}>Undo</Button>
-          </Group>
+          </div>
         )}
-      </Group>
+      </div>
       {rows.length === 0 ? (
-        <Text c="dimmed" size="sm">No transactions yet.</Text>
+        <p className="text-sm text-muted-foreground">No transactions yet.</p>
       ) : (
-        <Table.ScrollContainer minWidth={420} mah={360} type="native">
-          <Table fz="sm" aria-label="Merchants list">
-            <Table.Tbody>
+        <div className="max-h-96 overflow-auto">
+          <Table className="min-w-[420px] text-sm" aria-label="Merchants list">
+            <TableBody>
               {shown.slice(0, 200).map((r) => (
-                <Table.Tr key={r.merchant}>
-                  <Table.Td w={36}><Checkbox aria-label={`Select ${r.merchant}`} checked={picked.has(r.merchant)} onChange={() => toggle(r.merchant)} /></Table.Td>
-                  <Table.Td>{r.merchant}</Table.Td>
-                  <Table.Td ta="right" c="dimmed">{r.count}</Table.Td>
-                  <Table.Td ta="right"><Button size="xs" variant="default" onClick={() => open([r.merchant])}>Rename</Button></Table.Td>
-                </Table.Tr>
+                <TableRow key={r.merchant}>
+                  <TableCell className="w-9"><Checkbox aria-label={`Select ${r.merchant}`} checked={picked.has(r.merchant)} onCheckedChange={() => toggle(r.merchant)} /></TableCell>
+                  <TableCell>{r.merchant}</TableCell>
+                  <TableCell className="text-right text-muted-foreground">{r.count}</TableCell>
+                  <TableCell className="text-right"><Button size="xs" variant="outline" onClick={() => open([r.merchant])}>Rename</Button></TableCell>
+                </TableRow>
               ))}
-            </Table.Tbody>
+            </TableBody>
           </Table>
-          {shown.length > 200 && <Text size="xs" c="dimmed" mt="xs">Showing 200 of {shown.length}. Use the search box to narrow the list.</Text>}
-        </Table.ScrollContainer>
+          {shown.length > 200 && <p className="mt-2 text-xs text-muted-foreground">Showing 200 of {shown.length}. Use the search box to narrow the list.</p>}
+        </div>
       )}
 
-      <Modal opened={dialog !== null} onClose={() => setDialog(null)} title={dialog && dialog.from.length > 1 ? `Merge ${dialog.from.length} merchants` : "Rename merchant"}>
-        <form onSubmit={(e) => { e.preventDefault(); if (dialog?.to.trim()) save(); }}>
-          <Stack gap="sm">
-            {dialog && dialog.from.length > 1 && <Text size="sm">{dialog.from.join(", ")}</Text>}
-            <TextInput data-autofocus label="New name" maxLength={200} value={dialog?.to ?? ""} onChange={(e) => dialog && setDialog({ ...dialog, to: e.currentTarget.value })} />
-            {err && <Text c="red" size="sm" role="alert">{err}</Text>}
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setDialog(null)}>Cancel</Button>
+      <Dialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{dialog && dialog.from.length > 1 ? `Merge ${dialog.from.length} merchants` : "Rename merchant"}</DialogTitle>
+          </DialogHeader>
+          <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (dialog?.to.trim()) save(); }}>
+            {dialog && dialog.from.length > 1 && <p className="text-sm">{dialog.from.join(", ")}</p>}
+            <Field label="New name">{(id) => <Input id={id} autoFocus maxLength={200} value={dialog?.to ?? ""} onChange={(e) => dialog && setDialog({ ...dialog, to: e.target.value })} />}</Field>
+            {err && <p className="text-sm text-destructive" role="alert">{err}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
               <Button type="submit" disabled={!dialog?.to.trim()}>Save</Button>
-            </Group>
-          </Stack>
-        </form>
-      </Modal>
-    </Card>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </Section>
   );
 }
 
@@ -368,64 +379,61 @@ export function Settings() {
   };
 
   return (
-    <Stack p="md" gap="md">
-      <Title order={1} size="h2">Settings</Title>
-      <Card withBorder component="section" padding="md">
-        <Title order={2} size="h4" mb="xs">Categories</Title>
-        <Text c="dimmed" size="sm" mb="sm">
+    <div className="grid grid-cols-1 gap-4 p-4">
+      <PageHead title="Settings" />
+      <Section title="Categories">
+        <p className="mb-3 text-sm text-muted-foreground">
           The kind sets how a category counts. Transfer categories never count as spending or income. "Exclude" leaves a
           category out of totals by default (for example, reimbursements). A transaction type set by hand wins over the kind.
-        </Text>
-        <Table.ScrollContainer minWidth={640}>
-          <Table fz="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Name</Table.Th><Table.Th>Group</Table.Th><Table.Th>Kind</Table.Th>
-                <Table.Th>Exclude</Table.Th><Table.Th>Archived</Table.Th><Table.Th />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {meta?.categories.map((c) => <CategoryRow key={`${c.id}-${c.name}-${c.group_name}-${c.kind}-${c.exclude_from_totals}-${c.archived}`} cat={c} onSaved={saved} />)}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-        <form onSubmit={async (e) => {
-          e.preventDefault();
-          setErr(null);
-          try {
-            await api("/categories", { ...draft, group_name: draft.group_name || null });
-            notifications.show({ color: "green", title: "Category saved", message: `${draft.name} is saved.` });
-            setDraft(EMPTY);
-            saved();
-          } catch (ex) {
-            setErr((ex as Error).message);
-          }
-        }}>
-          <Group gap="sm" mt="md" wrap="wrap">
-            <TextInput required placeholder="New category" aria-label="New category name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.currentTarget.value })} w={200} />
-            <TextInput placeholder="Group" aria-label="New category group" value={draft.group_name ?? ""} onChange={(e) => setDraft({ ...draft, group_name: e.currentTarget.value })} w={160} />
-            <Select aria-label="New category kind" allowDeselect={false} data={KINDS} value={draft.kind} onChange={(k) => k && setDraft({ ...draft, kind: k as Category["kind"] })} w={130} />
-            <Button type="submit">Add category</Button>
-            {err && <Text c="red" size="sm">{err}</Text>}
-          </Group>
+        </p>
+        <Table className="min-w-[640px] text-sm">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead><TableHead>Group</TableHead><TableHead>Kind</TableHead>
+              <TableHead>Exclude</TableHead><TableHead>Archived</TableHead><TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {meta?.categories.map((c) => <CategoryRow key={`${c.id}-${c.name}-${c.group_name}-${c.kind}-${c.exclude_from_totals}-${c.archived}`} cat={c} onSaved={saved} />)}
+          </TableBody>
+        </Table>
+        <form
+          className="mt-4 flex flex-wrap items-center gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setErr(null);
+            try {
+              await api("/categories", { ...draft, group_name: draft.group_name || null });
+              toast.success("Category saved", { description: `${draft.name} is saved.` });
+              setDraft(EMPTY);
+              saved();
+            } catch (ex) {
+              setErr((ex as Error).message);
+            }
+          }}
+        >
+          <Input required placeholder="New category" aria-label="New category name" className="w-52" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <Input placeholder="Group" aria-label="New category group" className="w-40" value={draft.group_name ?? ""} onChange={(e) => setDraft({ ...draft, group_name: e.target.value })} />
+          <Pick aria-label="New category kind" className="w-36" data={KINDS} value={draft.kind} onChange={(k) => k && setDraft({ ...draft, kind: k as Category["kind"] })} />
+          <Button type="submit">Add category</Button>
+          {err && <span className="text-sm text-destructive">{err}</span>}
         </form>
-      </Card>
+      </Section>
 
       <Merchants />
       <Rules />
 
-      <Card withBorder component="section" padding="md">
-        <Title order={2} size="h4" mb="xs">Your data</Title>
-        <Text c="dimmed" size="sm" mb="sm">All data is in one local DuckDB file. Bank tokens are encrypted. Nothing goes to an AI model unless you use Ask, and Ask only receives names (categories, accounts, tags, merchants), never transactions.</Text>
-        <Group gap="sm">
-          <Anchor href="#transactions" size="sm">Export transactions (Transactions → Export CSV)</Anchor>
-          <Button color="red" variant="outline" onClick={async () => {
+      <Section title="Your data">
+        <p className="mb-3 text-sm text-muted-foreground">All data is in one local DuckDB file. Bank tokens are encrypted. Nothing goes to an AI model unless you use Ask, and Ask only receives names (categories, accounts, tags, merchants), never transactions.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <a className="text-sm text-primary hover:underline" href="#transactions">Export transactions (Transactions → Export CSV)</a>
+          <Button variant="outline" className="border-destructive text-destructive" onClick={async () => {
             if (prompt('This deletes every account, transaction, category and bank connection. Type "delete" to continue.') !== "delete") return;
             await api("/data/delete-all", {});
             saved();
           }}>Delete all data</Button>
-        </Group>
-      </Card>
-    </Stack>
+        </div>
+      </Section>
+    </div>
   );
 }

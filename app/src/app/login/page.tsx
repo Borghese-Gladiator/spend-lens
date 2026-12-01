@@ -1,7 +1,12 @@
 "use client";
 
-import { Alert, Button, Center, Paper, PasswordInput, Stack, Title } from "@mantine/core";
 import { useState, type FormEvent } from "react";
+
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
@@ -23,22 +28,26 @@ export default function LoginPage() {
   }
 
   return (
-    <Center mih="100vh" p="md">
-      <Paper withBorder p="xl" w="100%" maw={360} component="form" onSubmit={submit}>
-        <Stack>
-          <Title order={1} size="h3">Spend Lens</Title>
-          <PasswordInput
-            label="Password"
-            value={password}
-            onChange={(e) => setPassword(e.currentTarget.value)}
-            autoComplete="current-password"
-            autoFocus
-            required
-          />
-          {error && <Alert color="red" role="alert">{error}</Alert>}
-          <Button type="submit" loading={busy}>Sign in</Button>
-        </Stack>
-      </Paper>
-    </Center>
+    <main className="grid min-h-screen place-items-center p-4">
+      <Card className="w-full max-w-sm p-6">
+        <form onSubmit={submit} className="grid gap-4">
+          <h1 className="text-xl font-semibold">Spend Lens</h1>
+          <div className="grid gap-2">
+            <Label htmlFor="password">Password</Label>
+            <Input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              autoFocus
+              required
+            />
+          </div>
+          {error && <Alert variant="destructive" role="alert">{error}</Alert>}
+          <Button type="submit" disabled={busy}>Sign in</Button>
+        </form>
+      </Card>
+    </main>
   );
 }

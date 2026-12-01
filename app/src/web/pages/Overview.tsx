@@ -1,13 +1,16 @@
-import { Card, Group, Select, SimpleGrid, Stack, Table, Text, Title } from "@mantine/core";
-import { DatePickerInput } from "@mantine/dates";
 import { useState } from "react";
+
+import { DateRange, Pick } from "@/components/pick";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 import type { AnalyticsQuery, Measure, QueryResult } from "../api";
 import { runQuery } from "../api";
 import { Chart } from "../Chart";
 import type { Preset } from "../format";
 import { dimValue, iso, money, pct, PRESETS, presetRange, signedMoney } from "../format";
-import { LoadState, useApp, useAsync } from "../shared";
+import { LoadState, NUM, PageHead, Section, useApp, useAsync } from "../shared";
 
 const base = (measure: Measure, start: string, end: string, extra: Partial<AnalyticsQuery> = {}): AnalyticsQuery => ({
   measure,
@@ -18,34 +21,23 @@ const base = (measure: Measure, start: string, end: string, extra: Partial<Analy
   ...extra,
 });
 
-const NUM = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } as const;
-
 function Kpi({ label, value, previous, upIsGood }: { label: string; value: number; previous: number; upIsGood: boolean }) {
   const diff = value - previous;
   const change = previous ? (diff / Math.abs(previous)) * 100 : null;
   const good = diff === 0 ? null : diff > 0 === upIsGood;
   return (
-    <Card withBorder padding="md">
-      <Text size="sm" c="dimmed">{label}</Text>
-      <Text size="xl" fw={600} style={NUM}>{label === "Savings rate" ? `${value.toFixed(1)}%` : money(value)}</Text>
-      <Text size="sm" c={good === null ? undefined : good ? "teal" : "red"}>
+    <Card className="gap-1 p-4">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className={cn("text-xl font-semibold", NUM)}>{label === "Savings rate" ? `${value.toFixed(1)}%` : money(value)}</p>
+      <p className={cn("text-sm", good === null ? "" : good ? "text-success" : "text-destructive")}>
         {diff === 0 ? "No change" : (
           <>
             <span aria-hidden>{diff > 0 ? "▲" : "▼"}</span>{" "}
             {label === "Savings rate" ? `${diff > 0 ? "+" : ""}${diff.toFixed(1)} pts` : `${signedMoney(diff)} (${pct(change)})`}
           </>
         )}
-        <Text span c="dimmed" inherit> vs previous period</Text>
-      </Text>
-    </Card>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Card withBorder component="section" padding="md">
-      <Title order={2} size="h4" mb="sm">{title}</Title>
-      {children}
+        <span className="text-muted-foreground"> vs previous period</span>
+      </p>
     </Card>
   );
 }
@@ -87,34 +79,30 @@ export function Overview() {
   const rate = (inc: number, sp: number) => (inc > 0 ? ((inc - sp) / inc) * 100 : 0);
 
   return (
-    <Stack p="md" gap="md">
-      <Group justify="space-between" wrap="wrap">
-        <Title order={1} size="h2">Overview</Title>
-        <Group gap="sm">
-          <Select
-            aria-label="Date range"
-            data={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
-            value={preset}
-            onChange={(v) => v && setPreset(v as Preset)}
-            allowDeselect={false}
-            w={170}
-          />
-          {preset === "custom" && (
-            <DatePickerInput type="range" aria-label="Custom range" placeholder="Pick dates" value={custom} onChange={setCustom} valueFormat="YYYY-MM-DD" w={240} />
-          )}
-          <Text c="dimmed" size="sm">{start} → {end}</Text>
-        </Group>
-      </Group>
+    <div className="grid grid-cols-1 gap-4 p-4">
+      <PageHead title="Overview">
+        <Pick
+          aria-label="Date range"
+          className="w-44"
+          data={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+          value={preset}
+          onChange={(v) => v && setPreset(v as Preset)}
+        />
+        {preset === "custom" && (
+          <DateRange label="Custom range" start={custom[0]} end={custom[1]} onChange={(a, b) => setCustom([a, b])} />
+        )}
+        <span className="text-sm text-muted-foreground">{start} → {end}</span>
+      </PageHead>
       <LoadState loading={loading && !data} error={error} empty={meta?.date_bounds.start == null} />
       {data && s && i && (
         <>
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi label="Income" value={i.current!} previous={i.previous!} upIsGood />
             <Kpi label="Spending" value={s.current!} previous={s.previous!} upIsGood={false} />
             <Kpi label="Net cash flow" value={i.current! - s.current!} previous={i.previous! - s.previous!} upIsGood />
             <Kpi label="Savings rate" value={rate(i.current!, s.current!)} previous={rate(i.previous!, s.previous!)} upIsGood />
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, md: 2 }}>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
             <Section title="Spending, last 12 months">
               <Chart
                 rows={data.trend.rows}
@@ -149,56 +137,54 @@ export function Overview() {
                 onPick={(v) => openDrill({ title: `Spending · ${v.merchant}`, query: base("spending", start, end, { compare: "none", dimensions: ["merchant"] }), values: v })}
               />
             </Section>
-          </SimpleGrid>
+          </div>
           <Section title="Largest expenses">
             {largest.data && (
-              <Table fz="sm">
-                <Table.Tbody>
+              <Table className="text-sm">
+                <TableBody>
                   {largest.data.transactions.map((t: { id: number; date: string; merchant: string; category: string; value: number }) => (
-                    <Table.Tr key={t.id}>
-                      <Table.Td c="dimmed" style={NUM}>{t.date}</Table.Td>
-                      <Table.Td>{t.merchant} <Text span c="dimmed" inherit>· {t.category}</Text></Table.Td>
-                      <Table.Td ta="right" style={NUM}>{money(t.value)}</Table.Td>
-                    </Table.Tr>
+                    <TableRow key={t.id}>
+                      <TableCell className={cn("text-muted-foreground", NUM)}>{t.date}</TableCell>
+                      <TableCell>{t.merchant} <span className="text-muted-foreground">· {t.category}</span></TableCell>
+                      <TableCell className={cn("text-right", NUM)}>{money(t.value)}</TableCell>
+                    </TableRow>
                   ))}
-                </Table.Tbody>
+                </TableBody>
               </Table>
             )}
           </Section>
         </>
       )}
-    </Stack>
+    </div>
   );
 }
 
 export function ChangeTable({ result, onPick, label = "Category" }: { result: QueryResult; onPick: (v: string) => void; label?: string }) {
-  if (!result.rows.length) return <Text c="dimmed" ta="center" p="xl">No spending in either period.</Text>;
+  if (!result.rows.length) return <p className="p-8 text-center text-muted-foreground">No spending in either period.</p>;
   return (
-    <Table.ScrollContainer minWidth={480}>
-      <Table highlightOnHover fz="sm">
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>{label}</Table.Th>
-            <Table.Th ta="right">Previous</Table.Th>
-            <Table.Th ta="right">Current</Table.Th>
-            <Table.Th ta="right">Change</Table.Th>
-            <Table.Th ta="right">Share of change</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {result.rows.map((r) => (
-            <Table.Tr key={r.d0} style={{ cursor: "pointer" }} onClick={() => onPick(r.d0!)}>
-              <Table.Td>{r.d0}</Table.Td>
-              <Table.Td ta="right" style={NUM}>{money(r.previous)}</Table.Td>
-              <Table.Td ta="right" style={NUM}>{money(r.current)}</Table.Td>
-              <Table.Td ta="right" style={NUM} c={r.diff! > 0 ? "red" : r.diff! < 0 ? "teal" : undefined}>
-                {signedMoney(r.diff!)} <Text span c="dimmed" inherit>{pct(r.pct)}</Text>
-              </Table.Td>
-              <Table.Td ta="right" style={NUM}>{r.contribution == null ? "—" : `${r.contribution.toFixed(0)}%`}</Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <Table className="min-w-[480px] text-sm">
+      <TableHeader>
+        <TableRow>
+          <TableHead>{label}</TableHead>
+          <TableHead className="text-right">Previous</TableHead>
+          <TableHead className="text-right">Current</TableHead>
+          <TableHead className="text-right">Change</TableHead>
+          <TableHead className="text-right">Share of change</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {result.rows.map((r) => (
+          <TableRow key={r.d0} className="cursor-pointer" onClick={() => onPick(r.d0!)}>
+            <TableCell>{r.d0}</TableCell>
+            <TableCell className={cn("text-right", NUM)}>{money(r.previous)}</TableCell>
+            <TableCell className={cn("text-right", NUM)}>{money(r.current)}</TableCell>
+            <TableCell className={cn("text-right", NUM, r.diff! > 0 ? "text-destructive" : r.diff! < 0 ? "text-success" : "")}>
+              {signedMoney(r.diff!)} <span className="text-muted-foreground">{pct(r.pct)}</span>
+            </TableCell>
+            <TableCell className={cn("text-right", NUM)}>{r.contribution == null ? "—" : `${r.contribution.toFixed(0)}%`}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

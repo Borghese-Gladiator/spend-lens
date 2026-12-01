@@ -1,6 +1,10 @@
-import { Alert, AppShell, Badge, Box, Burger, Button, Container, Group, NavLink, Paper, Text, Title } from "@mantine/core";
-import { useDisclosure, useMediaQuery } from "@mantine/hooks";
+import { Menu } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { api, type Drill } from "./api";
 import { setCurrency } from "./format";
@@ -40,8 +44,7 @@ export default function App() {
   const [drill, setDrill] = useState<Drill | null>(null);
   const [txnId, setTxnId] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
-  const [opened, { toggle, close }] = useDisclosure();
-  const mobile = useMediaQuery("(max-width: 47.99em)");
+  const [opened, setOpened] = useState(false);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const closeDrill = useCallback(() => setDrill(null), []);
   const [broken, setBroken] = useState<string[]>([]);
@@ -75,69 +78,85 @@ export default function App() {
   const Page = PAGES[page].el;
   const empty = meta && meta.accounts.length === 0 && page !== "accounts" && page !== "settings" && page !== "trips";
 
+  const nav = (
+    <>
+      <div className="flex items-center gap-2 px-2 pb-3">
+        <Badge aria-hidden="true">SL</Badge>
+        <div>
+          <p className="font-bold leading-tight">Spend Lens</p>
+          <p className="text-xs text-muted-foreground">Personal spending</p>
+        </div>
+      </div>
+      {(Object.keys(PAGES) as PageId[]).map((id) => (
+        <a
+          key={id}
+          href={`#${id}`}
+          aria-current={page === id ? "page" : undefined}
+          onClick={() => setOpened(false)}
+          className={cn(
+            "flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium hover:bg-accent",
+            page === id && "bg-accent text-accent-foreground",
+          )}
+        >
+          {PAGES[id].label}
+          {id === "transactions" && txnCount ? (
+            <Badge variant="secondary" aria-hidden="true">{txnCount.toLocaleString()}</Badge>
+          ) : id === "accounts" && broken.length > 0 ? (
+            <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
+          ) : null}
+        </a>
+      ))}
+      <p className="mt-auto px-2 text-xs text-muted-foreground">Signed in with the shared password</p>
+    </>
+  );
+
   return (
     <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump }}>
-      <AppShell header={{ height: 48 }} navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !opened } }} padding={0}>
-        <AppShell.Header>
-          <Group h="100%" px="md" gap="sm">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Toggle navigation" />
-            <Group component="nav" aria-label="Breadcrumb" gap={6} wrap="nowrap">
-              <Text size="sm" c="dimmed">Workspace</Text>
-              <Text size="sm" c="dimmed" aria-hidden="true">/</Text>
-              <Text size="sm" fw={600} aria-current="page">{PAGES[page].label}</Text>
-            </Group>
-            <Button variant="subtle" size="xs" ml="auto" onClick={signOut}>Sign out</Button>
-          </Group>
-        </AppShell.Header>
-        <AppShell.Navbar p="xs" style={mobile && !opened ? { visibility: "hidden" } : undefined}>
-          <Group gap={8} wrap="nowrap" px="xs" pb="sm">
-            <Badge radius="sm" aria-hidden="true">SL</Badge>
-            <div>
-              <Text fw={700} lh={1.2}>Spend Lens</Text>
-              <Text size="xs" c="dimmed">Personal spending</Text>
-            </div>
-          </Group>
-          {(Object.keys(PAGES) as PageId[]).map((id) => (
-            <NavLink
-              key={id}
-              href={`#${id}`}
-              label={PAGES[id].label}
-              active={page === id}
-              aria-current={page === id ? "page" : undefined}
-              onClick={close}
-              rightSection={
-                id === "transactions" && txnCount ? (
-                  <Badge variant="light" size="sm" aria-hidden="true">{txnCount.toLocaleString()}</Badge>
-                ) : id === "accounts" && broken.length > 0 ? (
-                  <Box aria-hidden="true" w={8} h={8} bg="red" style={{ borderRadius: "50%" }} />
-                ) : undefined
-              }
-            />
-          ))}
-          <Text size="xs" c="dimmed" px="xs" mt="auto">Signed in with the shared password</Text>
-        </AppShell.Navbar>
-        <AppShell.Main>
+      <div className="min-h-screen md:pl-56">
+        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b bg-background px-4 md:left-56">
+          <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Toggle navigation" onClick={() => setOpened(!opened)}>
+            <Menu />
+          </Button>
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm">
+            <span className="text-muted-foreground">Workspace</span>
+            <span className="text-muted-foreground" aria-hidden="true">/</span>
+            <span className="font-semibold" aria-current="page">{PAGES[page].label}</span>
+          </nav>
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={signOut}>Sign out</Button>
+        </header>
+        <aside
+          className={cn(
+            "fixed bottom-0 left-0 z-20 w-full flex-col gap-1 bg-background p-2 md:inset-y-0 md:z-auto md:flex md:w-56 md:border-r",
+            opened ? "top-12 flex" : "hidden",
+          )}
+        >
+          {nav}
+        </aside>
+        <main>
           {broken.length > 0 && page !== "accounts" && (
-            <Alert color="red" role="alert" radius={0} title="A bank connection needs attention">
-              <Group gap="sm" wrap="wrap">
-                <Text size="sm">{broken.join(", ")} needs a new sign-in. New transactions are not syncing.</Text>
-                <Button component="a" href="#accounts" size="xs" color="red">Open Accounts</Button>
-              </Group>
+            <Alert variant="destructive" role="alert" className="rounded-none border-x-0">
+              <AlertTitle>A bank connection needs attention</AlertTitle>
+              <AlertDescription>
+                <div className="flex flex-wrap items-center gap-3">
+                  <p>{broken.join(", ")} needs a new sign-in. New transactions are not syncing.</p>
+                  <Button asChild size="xs" variant="destructive"><a href="#accounts">Open Accounts</a></Button>
+                </div>
+              </AlertDescription>
             </Alert>
           )}
           {empty ? (
-            <Container size="xl" py="lg">
-              <Paper withBorder p="xl" ta="center">
-                <Title order={2} size="h4" mb="sm">No data yet</Title>
-                <Text c="dimmed" mb="md">Connect a bank or import a CSV file (for example, your Lunch Money export) on the Accounts page.</Text>
-                <Button component="a" href="#accounts">Go to Accounts</Button>
-              </Paper>
-            </Container>
+            <div className="mx-auto max-w-screen-xl px-4 py-6">
+              <div className="rounded-xl border p-8 text-center">
+                <h2 className="mb-2 text-lg font-semibold">No data yet</h2>
+                <p className="mb-4 text-muted-foreground">Connect a bank or import a CSV file (for example, your Lunch Money export) on the Accounts page.</p>
+                <Button asChild><a href="#accounts">Go to Accounts</a></Button>
+              </div>
+            </div>
           ) : (
             <Page key={page} />
           )}
-        </AppShell.Main>
-      </AppShell>
+        </main>
+      </div>
       {drill && !txnId && <DrilldownDrawer drill={drill} onClose={closeDrill} />}
       {txnId && <TxnDetail id={txnId} onClose={() => setTxnId(null)} />}
     </Ctx.Provider>

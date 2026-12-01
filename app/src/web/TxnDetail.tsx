@@ -1,11 +1,18 @@
-import {
-  Alert, Button, Checkbox, Code, Drawer, Group, NativeSelect, NumberInput, SimpleGrid, Table, Text, Textarea, TextInput, Title,
-} from "@mantine/core";
 import { useState } from "react";
+
+import { Field } from "@/components/pick";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 import { api } from "./api";
 import { money2 } from "./format";
-import { LoadState, useApp, useAsync } from "./shared";
+import { LoadState, Panel, useApp, useAsync } from "./shared";
 
 interface Detail {
   id: number;
@@ -33,7 +40,7 @@ interface Detail {
 }
 
 interface Part {
-  amount: number | string;
+  amount: string;
   category_id: string;
 }
 
@@ -51,6 +58,9 @@ interface Change {
 
 const show = (v: unknown) => (v === null || v === "" ? "—" : Array.isArray(v) ? v.join(", ") || "—" : String(v));
 
+const SELECT = "h-9 w-full rounded-md border bg-transparent px-2 text-sm";
+const H3 = "mt-6 mb-1 text-sm font-semibold";
+
 export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const { meta, bump, version } = useApp();
   const { data, error, loading } = useAsync(() => api<Detail>(`/transactions/${id}`), [id, version]);
@@ -61,13 +71,13 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
   const [parts, setParts] = useState<Part[] | null>(null);
   const [splitError, setSplitError] = useState<string | null>(null);
 
-  const shell = (title: React.ReactNode, body: React.ReactNode) => (
-    <Drawer opened onClose={onClose} position="right" size="xl" title={title} closeButtonProps={{ "aria-label": "Close" }}>
-      {body}
-    </Drawer>
-  );
-
-  if (!data) return shell(<Title order={2} size="h4">Transaction</Title>, <LoadState loading={loading} error={error} />);
+  if (!data) {
+    return (
+      <Panel title="Transaction" onClose={onClose}>
+        <LoadState loading={loading} error={error} />
+      </Panel>
+    );
+  }
 
   const v = { ...data, ...draft };
   const save = async () => {
@@ -100,8 +110,8 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
     setSplitError(null);
     setParts(
       data.children.length
-        ? data.children.map((c) => ({ amount: Math.abs(c.amount) * (c.amount * dir < 0 ? -1 : 1), category_id: c.category_id == null ? "" : String(c.category_id) }))
-        : [{ amount: Math.abs(data.amount), category_id: "" }, { amount: "", category_id: "" }],
+        ? data.children.map((c) => ({ amount: String(Math.abs(c.amount) * (c.amount * dir < 0 ? -1 : 1)), category_id: c.category_id == null ? "" : String(c.category_id) }))
+        : [{ amount: String(Math.abs(data.amount)), category_id: "" }, { amount: "", category_id: "" }],
     );
   };
   const saveSplit = async () => {
@@ -123,137 +133,162 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
     bump();
   };
 
-  return shell(
-    <div>
-      <Title order={2} size="h4">{data.merchant ?? data.payee_raw}</Title>
-      <Text c="dimmed" size="sm">{data.date} · {data.account} · {money2(data.amount)} {data.currency}</Text>
-    </div>,
-    <>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <TextInput label="Merchant" value={v.merchant ?? ""} onChange={(e) => setDraft({ ...draft, merchant: e.target.value })} />
-        <NativeSelect
-          label="Category"
-          value={v.category_id ?? ""}
-          onChange={(e) => setDraft({ ...draft, category_id: e.target.value ? Number(e.target.value) : null })}
+  const categoryOptions = (keep?: number | null) =>
+    meta?.categories.filter((c) => !c.archived || c.id === keep).map((c) => (
+      <option key={c.id} value={c.id}>{c.group_name ? `${c.group_name} › ` : ""}{c.name}</option>
+    ));
+
+  return (
+    <Panel
+      title={data.merchant ?? data.payee_raw}
+      subtitle={`${data.date} · ${data.account} · ${money2(data.amount)} ${data.currency}`}
+      onClose={onClose}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Merchant">{(fid) => <Input id={fid} value={v.merchant ?? ""} onChange={(e) => setDraft({ ...draft, merchant: e.target.value })} />}</Field>
+        <Field label="Category">
+          {(fid) => (
+            <select id={fid} className={SELECT} value={v.category_id ?? ""} onChange={(e) => setDraft({ ...draft, category_id: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Uncategorized</option>
+              {categoryOptions(v.category_id)}
+            </select>
+          )}
+        </Field>
+        <Field label="Type">
+          {(fid) => (
+            <select id={fid} className={SELECT} value={v.type ?? ""} onChange={(e) => setDraft({ ...draft, type: e.target.value || null })}>
+              <option value="">From category</option>
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+              <option value="transfer">Transfer</option>
+              <option value="adjustment">Adjustment</option>
+            </select>
+          )}
+        </Field>
+        <Field label="Tags (comma separated)">
+          {(fid) => <Input id={fid} value={draft.tagText ?? data.tags.join(", ")} onChange={(e) => setDraft({ ...draft, tagText: e.target.value })} />}
+        </Field>
+      </div>
+      <Field label="Notes" className="mt-3">
+        {(fid) => <Textarea id={fid} rows={2} value={v.notes ?? ""} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />}
+      </Field>
+      <div className="mt-3 flex items-center gap-2">
+        <Checkbox id="reviewed" checked={v.reviewed} onCheckedChange={(on) => setDraft({ ...draft, reviewed: on === true })} />
+        <Label htmlFor="reviewed">Reviewed</Label>
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <Button onClick={save} disabled={Object.keys(draft).length === 0 || saving}>Save</Button>
+        {saveError && <p className="text-sm text-destructive">{saveError}</p>}
+      </div>
+      <Button asChild size="sm" variant="outline" className="mt-3">
+        <a
+          href={`#settings?rule=${encodeURIComponent(JSON.stringify({
+            text: data.merchant ?? data.payee_raw ?? "",
+            category: data.category_id == null ? null : String(data.category_id),
+            type: data.type,
+          }))}`}
+          onClick={onClose}
         >
-          <option value="">Uncategorized</option>
-          {meta?.categories.filter((c) => !c.archived || c.id === v.category_id).map((c) => (
-            <option key={c.id} value={c.id}>{c.group_name ? `${c.group_name} › ` : ""}{c.name}</option>
-          ))}
-        </NativeSelect>
-        <NativeSelect label="Type" value={v.type ?? ""} onChange={(e) => setDraft({ ...draft, type: e.target.value || null })}>
-          <option value="">From category</option>
-          <option value="expense">Expense</option>
-          <option value="income">Income</option>
-          <option value="transfer">Transfer</option>
-          <option value="adjustment">Adjustment</option>
-        </NativeSelect>
-        <TextInput
-          label="Tags (comma separated)"
-          value={draft.tagText ?? data.tags.join(", ")}
-          onChange={(e) => setDraft({ ...draft, tagText: e.target.value })}
-        />
-      </SimpleGrid>
-      <Textarea mt="sm" label="Notes" rows={2} value={v.notes ?? ""} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
-      <Checkbox mt="sm" label="Reviewed" checked={v.reviewed} onChange={(e) => setDraft({ ...draft, reviewed: e.currentTarget.checked })} />
-      <Group mt="md">
-        <Button onClick={save} disabled={Object.keys(draft).length === 0} loading={saving}>Save</Button>
-        {saveError && <Text c="red" size="sm">{saveError}</Text>}
-      </Group>
-      <Button
-        mt="sm"
-        size="xs"
-        variant="default"
-        component="a"
-        href={`#settings?rule=${encodeURIComponent(JSON.stringify({
-          text: data.merchant ?? data.payee_raw ?? "",
-          category: data.category_id == null ? null : String(data.category_id),
-          type: data.type,
-        }))}`}
-        onClick={onClose}
-      >
-        Make a rule from this transaction
+          Make a rule from this transaction
+        </a>
       </Button>
-      <Title order={3} size="h6" mt="xl" mb="xs">Split</Title>
+
+      <h3 className={H3}>Split</h3>
       {data.parent_id != null ? (
-        <Text size="sm" c="dimmed">This is one part of a split. Open the original transaction to change the split.</Text>
+        <p className="text-sm text-muted-foreground">This is one part of a split. Open the original transaction to change the split.</p>
       ) : parts ? (
         <>
           {parts.map((p, i) => (
-            <Group key={i} gap="sm" mb="xs" align="flex-end" wrap="nowrap">
-              <NumberInput label={i === 0 ? "Amount" : undefined} aria-label={`Part ${i + 1} amount`} decimalScale={2} fixedDecimalScale hideControls value={p.amount} onChange={(v) => setParts(parts.map((x, j) => (j === i ? { ...x, amount: v } : x)))} w={120} />
-              <NativeSelect label={i === 0 ? "Category" : undefined} aria-label={`Part ${i + 1} category`} value={p.category_id} onChange={(e) => setParts(parts.map((x, j) => (j === i ? { ...x, category_id: e.target.value } : x)))} style={{ flex: 1 }}>
-                <option value="">Uncategorized</option>
-                {meta?.categories.filter((c) => !c.archived).map((c) => (
-                  <option key={c.id} value={c.id}>{c.group_name ? `${c.group_name} › ` : ""}{c.name}</option>
-                ))}
-              </NativeSelect>
-              <Button variant="subtle" color="red" size="xs" disabled={parts.length <= 2} aria-label={`Remove part ${i + 1}`} onClick={() => setParts(parts.filter((_, j) => j !== i))}>Remove</Button>
-            </Group>
+            <div key={i} className="mb-2 flex items-end gap-2">
+              <div className="grid w-28 gap-1.5">
+                {i === 0 && <Label>Amount</Label>}
+                <Input
+                  inputMode="decimal"
+                  aria-label={`Part ${i + 1} amount`}
+                  value={p.amount}
+                  onChange={(e) => setParts(parts.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
+                />
+              </div>
+              <div className="grid flex-1 gap-1.5">
+                {i === 0 && <Label>Category</Label>}
+                <select
+                  aria-label={`Part ${i + 1} category`}
+                  className={SELECT}
+                  value={p.category_id}
+                  onChange={(e) => setParts(parts.map((x, j) => (j === i ? { ...x, category_id: e.target.value } : x)))}
+                >
+                  <option value="">Uncategorized</option>
+                  {categoryOptions()}
+                </select>
+              </div>
+              <Button variant="ghost" size="sm" className="text-destructive" disabled={parts.length <= 2} aria-label={`Remove part ${i + 1}`} onClick={() => setParts(parts.filter((_, j) => j !== i))}>Remove</Button>
+            </div>
           ))}
-          <Text size="sm" c={remainder === 0 ? "dimmed" : "red"} role="status">
+          <p className={cn("text-sm", remainder === 0 ? "text-muted-foreground" : "text-destructive")} role="status">
             {remainder === 0 ? "The parts add up." : `${money2(Math.abs(remainder) / 100)} ${remainder > 0 ? "left to assign" : "over the total"}.`}
-          </Text>
-          {splitError && <Alert color="red" mt="xs" role="alert">{splitError}</Alert>}
-          <Group mt="sm">
-            <Button size="xs" variant="default" disabled={parts.length >= 50} onClick={() => setParts([...parts, { amount: remainder > 0 ? remainder / 100 : "", category_id: "" }])}>Add part</Button>
-            <Button size="xs" disabled={remainder !== 0 || parts.some((p) => cents(p.amount) === 0)} onClick={saveSplit}>Save split</Button>
-            <Button size="xs" variant="default" onClick={() => setParts(null)}>Cancel</Button>
-          </Group>
+          </p>
+          {splitError && <Alert variant="destructive" className="mt-2" role="alert">{splitError}</Alert>}
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" variant="outline" disabled={parts.length >= 50} onClick={() => setParts([...parts, { amount: remainder > 0 ? String(remainder / 100) : "", category_id: "" }])}>Add part</Button>
+            <Button size="sm" disabled={remainder !== 0 || parts.some((p) => cents(p.amount) === 0)} onClick={saveSplit}>Save split</Button>
+            <Button size="sm" variant="outline" onClick={() => setParts(null)}>Cancel</Button>
+          </div>
         </>
       ) : data.children.length ? (
         <>
-          <Table fz="sm" withRowBorders={false} verticalSpacing={2}>
-            <Table.Tbody>
+          <Table className="text-sm">
+            <TableBody>
               {data.children.map((c) => (
-                <Table.Tr key={c.id}>
-                  <Table.Td>{meta?.categories.find((k) => k.id === c.category_id)?.name ?? "Uncategorized"}</Table.Td>
-                  <Table.Td ta="right">{money2(c.amount)}</Table.Td>
-                </Table.Tr>
+                <TableRow key={c.id} className="border-0">
+                  <TableCell>{meta?.categories.find((k) => k.id === c.category_id)?.name ?? "Uncategorized"}</TableCell>
+                  <TableCell className="text-right">{money2(c.amount)}</TableCell>
+                </TableRow>
               ))}
-            </Table.Tbody>
+            </TableBody>
           </Table>
-          <Group mt="xs">
-            <Button size="xs" variant="default" onClick={startSplit}>Edit split</Button>
-            <Button size="xs" variant="subtle" color="red" onClick={removeSplit}>Remove split</Button>
-          </Group>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" variant="outline" onClick={startSplit}>Edit split</Button>
+            <Button size="sm" variant="ghost" className="text-destructive" onClick={removeSplit}>Remove split</Button>
+          </div>
         </>
       ) : (
-        <Button size="xs" variant="default" onClick={startSplit}>Split this transaction</Button>
+        <Button size="sm" variant="outline" onClick={startSplit}>Split this transaction</Button>
       )}
-      <Title order={3} size="h6" mt="xl" mb="xs">History</Title>
+
+      <h3 className={H3}>History</h3>
       {history.data?.length ? (
-        <Table fz="sm" withRowBorders={false} verticalSpacing={2}>
-          <Table.Tbody>
+        <Table className="text-sm">
+          <TableBody>
             {history.data.map((c) => {
               const label = (x: unknown) =>
                 c.field === "category_id" && x !== null ? (meta?.categories.find((k) => k.id === Number(x))?.name ?? String(x)) : show(x);
               return (
-                <Table.Tr key={c.id}>
-                  <Table.Td>{c.created_at.slice(0, 16).replace("T", " ")}</Table.Td>
-                  <Table.Td>{c.source === "rule" ? `Rule ${c.rule_id}` : c.source === "undo" ? "Undo" : "You"}</Table.Td>
-                  <Table.Td>{c.field === "category_id" ? "category" : c.field}: {label(c.old_value)} → {label(c.new_value)}</Table.Td>
-                </Table.Tr>
+                <TableRow key={c.id} className="border-0">
+                  <TableCell>{c.created_at.slice(0, 16).replace("T", " ")}</TableCell>
+                  <TableCell>{c.source === "rule" ? `Rule ${c.rule_id}` : c.source === "undo" ? "Undo" : "You"}</TableCell>
+                  <TableCell>{c.field === "category_id" ? "category" : c.field}: {label(c.old_value)} → {label(c.new_value)}</TableCell>
+                </TableRow>
               );
             })}
-          </Table.Tbody>
+          </TableBody>
         </Table>
       ) : (
-        <Text size="sm" c="dimmed">No changes yet</Text>
+        <p className="text-sm text-muted-foreground">No changes yet</p>
       )}
-      <Title order={3} size="h6" mt="xl" mb="xs">Source record</Title>
-      <Table fz="sm" withRowBorders={false} verticalSpacing={2}>
-        <Table.Tbody>
-          <Table.Tr><Table.Th w={120}>Payee (raw)</Table.Th><Table.Td>{data.payee_raw ?? "—"}</Table.Td></Table.Tr>
-          <Table.Tr><Table.Th>Source</Table.Th><Table.Td>{data.source}{data.source_id ? ` · ${data.source_id}` : ""}</Table.Td></Table.Tr>
-          <Table.Tr><Table.Th>Status</Table.Th><Table.Td>{data.is_pending ? "Pending" : "Posted"}{data.user_edited ? " · edited by you" : ""}</Table.Td></Table.Tr>
-          <Table.Tr><Table.Th>Updated</Table.Th><Table.Td>{data.updated_at}</Table.Td></Table.Tr>
-        </Table.Tbody>
+
+      <h3 className={H3}>Source record</h3>
+      <Table className="text-sm">
+        <TableBody>
+          <TableRow className="border-0"><TableHead className="w-32">Payee (raw)</TableHead><TableCell>{data.payee_raw ?? "—"}</TableCell></TableRow>
+          <TableRow className="border-0"><TableHead>Source</TableHead><TableCell>{data.source}{data.source_id ? ` · ${data.source_id}` : ""}</TableCell></TableRow>
+          <TableRow className="border-0"><TableHead>Status</TableHead><TableCell>{data.is_pending ? "Pending" : "Posted"}{data.user_edited ? " · edited by you" : ""}</TableCell></TableRow>
+          <TableRow className="border-0"><TableHead>Updated</TableHead><TableCell>{data.updated_at}</TableCell></TableRow>
+        </TableBody>
       </Table>
       <details>
         <summary>Raw data</summary>
-        <Code block mah={320} style={{ overflow: "auto" }}>{JSON.stringify(data.raw, null, 2)}</Code>
+        <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(data.raw, null, 2)}</pre>
       </details>
-    </>,
+    </Panel>
   );
 }

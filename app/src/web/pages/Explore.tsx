@@ -1,15 +1,22 @@
-import {
-  Alert, Button, Card, Checkbox, Group, Modal, MultiSelect, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Title,
-} from "@mantine/core";
-import { DatePickerInput } from "@mantine/dates";
 import { useEffect, useMemo, useState } from "react";
+
+import { DateRange, Field, MultiPick, Pick, Segmented } from "@/components/pick";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 import type { AnalyticsQuery, ChartKind, Compare, Dimension, Measure, Metric, QueryRow } from "../api";
 import { api, DIM_LABEL, MEASURE_LABEL, METRIC_LABEL, runQuery, TIME_DIMS } from "../api";
 import { Chart, resolveKind } from "../Chart";
 import type { Preset } from "../format";
 import { dimValue, metricValue, money, pct, PRESETS, presetRange, signedMoney } from "../format";
-import { LoadState, useApp, useAsync } from "../shared";
+import { LoadState, NUM, PageHead, useApp, useAsync } from "../shared";
 import { ChangeTable } from "./Overview";
 
 interface Saved {
@@ -29,7 +36,6 @@ const DEFAULT: AnalyticsQuery = {
 };
 
 const NONE = "__none";
-const NUM = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } as const;
 
 const fromHash = (): AnalyticsQuery => {
   const m = location.hash.match(/[?&]q=([^&]+)/);
@@ -49,19 +55,17 @@ function Multi<T extends string | number>({
 }: { label: string; options: { value: T; label: string }[]; value: T[]; onChange: (v: T[]) => void }) {
   const byKey = new Map(options.map((o) => [String(o.value), o.value]));
   return (
-    <MultiSelect
-      aria-label={label}
-      placeholder={value.length ? undefined : label}
-      data={options.map((o) => ({ value: String(o.value), label: o.label }))}
+    <MultiPick
+      label={label}
+      className="w-48"
+      options={options.map((o) => ({ value: String(o.value), label: o.label }))}
       value={value.map(String)}
       onChange={(v) => onChange(v.map((k) => byKey.get(k)!).filter((x) => x !== undefined))}
-      searchable
-      clearable
-      limit={200}
-      w={200}
     />
   );
 }
+
+const numberOrNull = (s: string) => (s === "" ? null : Number(s));
 
 export function Explore() {
   const { meta, openDrill, version } = useApp();
@@ -187,91 +191,89 @@ export function Explore() {
   const dimOptions = opts(DIM_LABEL);
 
   return (
-    <Stack p="md" gap="md">
-      <Group justify="space-between" wrap="wrap">
-        <Title order={1} size="h2">Explore</Title>
-        <Group gap="sm">
-          <Select
-            aria-label="Saved analyses"
-            placeholder="Saved analyses…"
-            clearable
-            data={saved.map((s) => ({ value: String(s.id), label: s.name }))}
-            value={savedId == null ? null : String(savedId)}
-            onChange={(v) => {
-              const s = saved.find((x) => x.id === Number(v));
-              setSavedId(s?.id ?? null);
-              if (s) { setQ({ ...DEFAULT, ...s.query }); setPreset("custom"); }
-            }}
-            w={200}
-          />
-          <Button onClick={() => setSaveName(saved.find((s) => s.id === savedId)?.name ?? "")}>Save</Button>
-          {savedId && (
-            <Button variant="subtle" color="red" onClick={async () => {
-              if (!confirm("Delete this saved analysis?")) return;
-              await api(`/saved-queries/${savedId}`, undefined, "DELETE");
-              setSavedId(null);
-              loadSaved();
-            }}>Delete</Button>
-          )}
-          <Button variant="default" onClick={() => { setQ(DEFAULT); setSavedId(null); setBack(null); }}>Reset</Button>
-        </Group>
-      </Group>
+    <div className="grid grid-cols-1 gap-4 p-4">
+      <PageHead title="Explore">
+        <Pick
+          aria-label="Saved analyses"
+          placeholder="Saved analyses…"
+          clearable
+          className="w-52"
+          data={saved.map((s) => ({ value: String(s.id), label: s.name }))}
+          value={savedId == null ? null : String(savedId)}
+          onChange={(v) => {
+            const s = saved.find((x) => x.id === Number(v));
+            setSavedId(s?.id ?? null);
+            if (s) { setQ({ ...DEFAULT, ...s.query }); setPreset("custom"); }
+          }}
+        />
+        <Button onClick={() => setSaveName(saved.find((s) => s.id === savedId)?.name ?? "")}>Save</Button>
+        {savedId && (
+          <Button variant="ghost" className="text-destructive" onClick={async () => {
+            if (!confirm("Delete this saved analysis?")) return;
+            await api(`/saved-queries/${savedId}`, undefined, "DELETE");
+            setSavedId(null);
+            loadSaved();
+          }}>Delete</Button>
+        )}
+        <Button variant="outline" onClick={() => { setQ(DEFAULT); setSavedId(null); setBack(null); }}>Reset</Button>
+      </PageHead>
 
-      <Modal opened={saveName !== null} onClose={() => setSaveName(null)} title="Save analysis">
-        <form onSubmit={save}>
-          <Stack gap="sm">
-            <TextInput label="Name" data-autofocus required value={saveName ?? ""} onChange={(e) => setSaveName(e.currentTarget.value)} />
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => setSaveName(null)}>Cancel</Button>
+      <Dialog open={saveName !== null} onOpenChange={(o) => !o && setSaveName(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Save analysis</DialogTitle></DialogHeader>
+          <form className="grid gap-3" onSubmit={save}>
+            <Field label="Name">{(id) => <Input id={id} autoFocus required value={saveName ?? ""} onChange={(e) => setSaveName(e.target.value)} />}</Field>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setSaveName(null)}>Cancel</Button>
               <Button type="submit" disabled={!saveName?.trim()}>Save</Button>
-            </Group>
-          </Stack>
-        </form>
-      </Modal>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {meta?.ask_configured && (
-        <Card withBorder component="form" padding="md" onSubmit={(e: React.FormEvent) => { e.preventDefault(); if (question.trim().length > 2) ask(); }}>
-          <Group gap="sm">
-            <TextInput
-              aria-label="Ask a question"
-              placeholder="Ask: why did restaurant spending go up last month?"
-              value={question}
-              onChange={(e) => setQuestion(e.currentTarget.value)}
-              style={{ flex: 1 }}
-            />
-            <Button type="submit" loading={askState.busy}>Build query</Button>
-          </Group>
-          {askState.note && <Text c="dimmed" size="sm" mt="sm">{askState.note} Check the controls below before you rely on it.</Text>}
-          {askState.error && <Alert color="red" mt="sm">{askState.error}</Alert>}
+        <Card className="p-4">
+          <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); if (question.trim().length > 2) ask(); }}>
+            <div className="flex gap-2">
+              <Input
+                aria-label="Ask a question"
+                placeholder="Ask: why did restaurant spending go up last month?"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                className="flex-1"
+              />
+              <Button type="submit" disabled={askState.busy}>Build query</Button>
+            </div>
+            {askState.note && <p className="text-sm text-muted-foreground">{askState.note} Check the controls below before you rely on it.</p>}
+            {askState.error && <Alert variant="destructive">{askState.error}</Alert>}
+          </form>
         </Card>
       )}
 
-      <Card withBorder component="section" padding="md">
-        <Stack gap="sm">
-          <Group gap="sm" align="flex-end" wrap="wrap">
-            <Select label="Measure" allowDeselect={false} data={opts(MEASURE_LABEL)} value={q.measure} onChange={(v) => v && set({ measure: v as Measure })} w={150} />
-            <Select label="Metric" allowDeselect={false} data={opts(METRIC_LABEL, metricOptions)} value={q.metric} onChange={(v) => v && set({ metric: v as Metric })} w={170} />
-            <Select
+      <Card className="p-4">
+        <section className="grid gap-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <Pick label="Measure" className="w-40" data={opts(MEASURE_LABEL)} value={q.measure} onChange={(v) => v && set({ measure: v as Measure })} />
+            <Pick label="Metric" className="w-44" data={opts(METRIC_LABEL, metricOptions)} value={q.metric} onChange={(v) => v && set({ metric: v as Metric })} />
+            <Pick
               label="Group by"
-              allowDeselect={false}
+              className="w-44"
               data={[{ value: NONE, label: "Nothing (one total)" }, ...dimOptions]}
               value={q.dimensions[0] ?? NONE}
               onChange={(v) => setDim(0, !v || v === NONE ? "" : (v as Dimension))}
-              w={170}
             />
             {q.dimensions.length > 0 && (
-              <Select
+              <Pick
                 label="Then by"
-                allowDeselect={false}
+                className="w-44"
                 data={[{ value: NONE, label: "—" }, ...dimOptions.filter((d) => d.value !== q.dimensions[0])]}
                 value={q.dimensions[1] ?? NONE}
                 onChange={(v) => setDim(1, !v || v === NONE ? "" : (v as Dimension))}
-                w={170}
               />
             )}
-            <Select
+            <Pick
               label="Period"
-              allowDeselect={false}
+              className="w-40"
               data={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
               value={preset}
               onChange={(v) => {
@@ -282,21 +284,16 @@ export function Explore() {
                   set({ compare: "same_period_last_year", metric: ["pct_of_total", "cumulative"].includes(q.metric) ? "total" : q.metric });
                 }
               }}
-              w={160}
             />
-            <DatePickerInput
-              type="range"
+            <DateRange
               label="Date range"
-              placeholder="Any date"
-              clearable
-              valueFormat="YYYY-MM-DD"
-              value={[q.filters.start ?? null, q.filters.end ?? null]}
-              onChange={([s, e]) => { setPreset("custom"); setF({ start: s, end: e }); }}
-              w={240}
+              start={q.filters.start ?? null}
+              end={q.filters.end ?? null}
+              onChange={(s, e) => { setPreset("custom"); setF({ start: s, end: e }); }}
             />
-            <Select
+            <Pick
               label="Compare to"
-              allowDeselect={false}
+              className="w-48"
               disabled={!compareAllowed && q.compare === "none"}
               title={compareAllowed ? "" : "Set a date range and remove time grouping to compare"}
               data={[
@@ -310,108 +307,108 @@ export function Explore() {
                 const c = (v ?? "none") as Compare;
                 set({ compare: c, metric: c !== "none" && ["pct_of_total", "cumulative"].includes(q.metric) ? "total" : q.metric });
               }}
-              w={190}
             />
             {q.compare === "custom" && (
-              <DatePickerInput
-                type="range"
+              <DateRange
                 label="Compare range"
-                placeholder="Pick dates"
-                valueFormat="YYYY-MM-DD"
-                value={[q.compare_start ?? null, q.compare_end ?? null]}
-                onChange={([s, e]) => set({ compare_start: s ?? undefined, compare_end: e ?? undefined })}
-                w={240}
+                start={q.compare_start ?? null}
+                end={q.compare_end ?? null}
+                onChange={(s, e) => set({ compare_start: s ?? undefined, compare_end: e ?? undefined })}
               />
             )}
-          </Group>
-          <Group gap="sm" wrap="wrap" align="center">
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <Multi label="Accounts" options={(meta?.accounts ?? []).map((a) => ({ value: a.id, label: a.name }))} value={q.filters.account_ids ?? []} onChange={(v) => setF({ account_ids: v })} />
             <Multi label="Categories" options={catOptions} value={q.filters.category_ids ?? []} onChange={(v) => setF({ category_ids: v })} />
             <Multi label="Groups" options={(meta?.groups ?? []).map((g) => ({ value: g, label: g }))} value={q.filters.category_groups ?? []} onChange={(v) => setF({ category_groups: v })} />
             <Multi label="Merchants" options={(merchants.data ?? []).map((m) => ({ value: m, label: m }))} value={q.filters.merchants ?? []} onChange={(v) => setF({ merchants: v })} />
-            <Select
+            <Pick
               aria-label="Trip"
               placeholder="Any trip"
               clearable
+              className="w-40"
               data={(trips.data ?? []).map((t) => ({ value: String(t.id), label: t.name }))}
               value={q.filters.trip_id == null ? null : String(q.filters.trip_id)}
               onChange={(v) => setF({ trip_id: v ? Number(v) : null })}
-              w={160}
             />
             <Multi label="Tags" options={(meta?.tags ?? []).map((t) => ({ value: t, label: t }))} value={q.filters.tags ?? []} onChange={(v) => setF({ tags: v })} />
-            <NumberInput min={0} placeholder="Min $" aria-label="Minimum amount" value={q.filters.amount_min ?? ""} onChange={(v) => setF({ amount_min: v === "" ? null : Number(v) })} w={100} />
-            <NumberInput min={0} placeholder="Max $" aria-label="Maximum amount" value={q.filters.amount_max ?? ""} onChange={(v) => setF({ amount_max: v === "" ? null : Number(v) })} w={100} />
-            <TextInput placeholder="Search payee or notes" aria-label="Search" value={q.filters.search ?? ""} onChange={(e) => setF({ search: e.currentTarget.value || null })} w={200} />
-            <Checkbox label="Include pending" checked={q.filters.include_pending ?? false} onChange={(e) => setF({ include_pending: e.currentTarget.checked })} />
+            <Input type="number" min={0} placeholder="Min $" aria-label="Minimum amount" className="w-24" value={q.filters.amount_min ?? ""} onChange={(e) => setF({ amount_min: numberOrNull(e.target.value) })} />
+            <Input type="number" min={0} placeholder="Max $" aria-label="Maximum amount" className="w-24" value={q.filters.amount_max ?? ""} onChange={(e) => setF({ amount_max: numberOrNull(e.target.value) })} />
+            <Input placeholder="Search payee or notes" aria-label="Search" className="w-52" value={q.filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
+            <div className="flex items-center gap-2">
+              <Checkbox id="include-pending" checked={q.filters.include_pending ?? false} onCheckedChange={(on) => setF({ include_pending: on === true })} />
+              <Label htmlFor="include-pending">Include pending</Label>
+            </div>
             {(q.filters.exclude_ids?.length ?? 0) > 0 && (
-              <Button size="xs" variant="light" onClick={() => setF({ exclude_ids: [] })} title="Bring excluded transactions back">
+              <Button size="xs" variant="secondary" onClick={() => setF({ exclude_ids: [] })} title="Bring excluded transactions back">
                 {q.filters.exclude_ids!.length} excluded ✕
               </Button>
             )}
             {(q.filters.exclude_category_ids?.length ?? 0) > 0 && (
-              <Button size="xs" variant="light" onClick={() => setF({ exclude_category_ids: [] })} title="Bring excluded categories back">
+              <Button size="xs" variant="secondary" onClick={() => setF({ exclude_category_ids: [] })} title="Bring excluded categories back">
                 {q.filters.exclude_category_ids!.length} categories excluded ✕
               </Button>
             )}
-          </Group>
-        </Stack>
+          </div>
+        </section>
       </Card>
 
       <SummaryCards months={monthly.data?.rows} change={q.compare === "none" ? undefined : data?.totals?.pct} />
 
-      <Card withBorder component="section" padding="md">
-        <Group justify="space-between" wrap="wrap" mb="sm">
-          {back && <Button variant="default" size="xs" onClick={() => { setQ(back); setBack(null); }}>Back</Button>}
-          <Summary rows={data?.rows} totals={data?.totals} metric={q.metric} compareRange={data?.compare_range} />
-          {q.compare === "none" && q.dimensions.length > 0 && (
-            <Group gap="sm">
-              <SegmentedControl
-                aria-label="View"
-                value={view}
-                onChange={(v) => setView(v as "chart" | "table")}
-                data={[{ value: "chart", label: "Chart", disabled: !chartable }, { value: "table", label: "Table" }]}
-              />
-              {view === "chart" && (
-                <Select
-                  aria-label="Chart type"
-                  allowDeselect={false}
-                  data={[
-                    { value: "auto", label: "Auto chart" },
-                    { value: "bar", label: "Bar" },
-                    { value: "line", label: "Line" },
-                    { value: "area", label: "Area" },
-                    { value: "stacked_bar", label: "Stacked bar" },
-                    ...(q.dimensions.length === 1 ? [{ value: "treemap", label: "Treemap" }] : []),
-                  ]}
-                  value={q.chart ?? "auto"}
-                  onChange={(v) => v && set({ chart: v as ChartKind })}
-                  w={150}
+      <Card className="p-4">
+        <section>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            {back && <Button variant="outline" size="xs" onClick={() => { setQ(back); setBack(null); }}>Back</Button>}
+            <Summary rows={data?.rows} totals={data?.totals} metric={q.metric} compareRange={data?.compare_range} />
+            {q.compare === "none" && q.dimensions.length > 0 && (
+              <div className="flex items-center gap-2">
+                <Segmented
+                  label="View"
+                  value={view}
+                  onChange={(v) => setView(v as "chart" | "table")}
+                  data={[{ value: "chart", label: "Chart", disabled: !chartable }, { value: "table", label: "Table" }]}
                 />
-              )}
-            </Group>
+                {view === "chart" && (
+                  <Pick
+                    aria-label="Chart type"
+                    className="w-40"
+                    data={[
+                      { value: "auto", label: "Auto chart" },
+                      { value: "bar", label: "Bar" },
+                      { value: "line", label: "Line" },
+                      { value: "area", label: "Area" },
+                      { value: "stacked_bar", label: "Stacked bar" },
+                      ...(q.dimensions.length === 1 ? [{ value: "treemap", label: "Treemap" }] : []),
+                    ]}
+                    value={q.chart ?? "auto"}
+                    onChange={(v) => v && set({ chart: v as ChartKind })}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+          <LoadState loading={loading && !data} error={error} empty={data?.rows.length === 0} />
+          {data && data.rows.length > 0 && (
+            q.compare !== "none" ? (
+              <>
+                <ChangeTable result={data} label={q.dimensions[0] ? DIM_LABEL[q.dimensions[0]] : "Total"} onPick={pickCompare} />
+                <p className="mt-3 text-sm text-muted-foreground">Click a row to see the transactions in the current period. Exclude one-off purchases from the drawer to recalculate.</p>
+              </>
+            ) : view === "chart" && chartable ? (
+              <Chart rows={data.rows} dimensions={q.dimensions} metric={q.metric} kind={q.chart ?? "auto"} height={380} onPick={drill} />
+            ) : (
+              <ResultTable
+                rows={data.rows}
+                dims={q.dimensions}
+                metric={q.metric}
+                onPick={drill}
+                onExclude={q.dimensions.length === 1 && q.dimensions[0] === "category" ? excludeCategory : undefined}
+              />
+            )
           )}
-        </Group>
-        <LoadState loading={loading && !data} error={error} empty={data?.rows.length === 0} />
-        {data && data.rows.length > 0 && (
-          q.compare !== "none" ? (
-            <>
-              <ChangeTable result={data} label={q.dimensions[0] ? DIM_LABEL[q.dimensions[0]] : "Total"} onPick={pickCompare} />
-              <Text c="dimmed" size="sm" mt="sm">Click a row to see the transactions in the current period. Exclude one-off purchases from the drawer to recalculate.</Text>
-            </>
-          ) : view === "chart" && chartable ? (
-            <Chart rows={data.rows} dimensions={q.dimensions} metric={q.metric} kind={q.chart ?? "auto"} height={380} onPick={drill} />
-          ) : (
-            <ResultTable
-              rows={data.rows}
-              dims={q.dimensions}
-              metric={q.metric}
-              onPick={drill}
-              onExclude={q.dimensions.length === 1 && q.dimensions[0] === "category" ? excludeCategory : undefined}
-            />
-          )
-        )}
+        </section>
       </Card>
-    </Stack>
+    </div>
   );
 }
 
@@ -425,14 +422,14 @@ function SummaryCards({ months, change }: { months?: QueryRow[]; change?: number
     ["Count", count == null ? "—" : count.toLocaleString()],
   ];
   return (
-    <Group gap="md" grow>
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {cards.map(([label, value]) => (
-        <Card key={label} withBorder padding="md" aria-label={label}>
-          <Text size="sm" c="dimmed">{label}</Text>
-          <Text fw={600} size="xl" style={NUM}>{value}</Text>
+        <Card key={label} aria-label={label} className="gap-1 p-4">
+          <p className="text-sm text-muted-foreground">{label}</p>
+          <p className={cn("text-xl font-semibold", NUM)}>{value}</p>
         </Card>
       ))}
-    </Group>
+    </div>
   );
 }
 
@@ -441,18 +438,18 @@ function Summary({ rows, totals, metric, compareRange }: { rows?: QueryRow[]; to
   if (totals) {
     return (
       <div>
-        <Text span fw={600}>{money(totals.current)}</Text> vs <Text span fw={600}>{money(totals.previous)}</Text>{" "}
-        <Text span c={totals.diff! > 0 ? "red" : "teal"}>{signedMoney(totals.diff!)} ({pct(totals.pct)})</Text>
-        <Text c="dimmed" size="sm">Comparison period {compareRange?.start} → {compareRange?.end}</Text>
+        <span className="font-semibold">{money(totals.current)}</span> vs <span className="font-semibold">{money(totals.previous)}</span>{" "}
+        <span className={totals.diff! > 0 ? "text-destructive" : "text-success"}>{signedMoney(totals.diff!)} ({pct(totals.pct)})</span>
+        <p className="text-sm text-muted-foreground">Comparison period {compareRange?.start} → {compareRange?.end}</p>
       </div>
     );
   }
   const n = rows.reduce((a, r) => a + r.n, 0);
   return (
     <div>
-      <Text span fw={600}>{rows.length === 1 && rows[0].d0 === undefined ? metricValue(metric, rows[0].value) : `${rows.length} groups`}</Text>
-      {metric === "total" && rows.length > 1 && <Text span> · Total {money(rows.reduce((a, r) => a + (r.value ?? 0), 0))}</Text>}
-      <Text span c="dimmed"> · {n.toLocaleString()} transactions</Text>
+      <span className="font-semibold">{rows.length === 1 && rows[0].d0 === undefined ? metricValue(metric, rows[0].value) : `${rows.length} groups`}</span>
+      {metric === "total" && rows.length > 1 && <span> · Total {money(rows.reduce((a, r) => a + (r.value ?? 0), 0))}</span>}
+      <span className="text-muted-foreground"> · {n.toLocaleString()} transactions</span>
     </div>
   );
 }
@@ -465,51 +462,47 @@ function ResultTable({ rows, dims, metric, onPick, onExclude }: { rows: QueryRow
     if (TIME_DIMS.includes(d0)) rowKeys.sort();
     const cell = new Map(rows.map((r) => [`${r.d0}|${r.d1}`, r.value]));
     return (
-      <Table.ScrollContainer minWidth={480}>
-        <Table fz="sm" withColumnBorders>
-          <Table.Thead>
-            <Table.Tr><Table.Th>{DIM_LABEL[d0]} \ {DIM_LABEL[d1]}</Table.Th>{cols.map((c) => <Table.Th key={c} ta="right">{dimValue(d1, c)}</Table.Th>)}</Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {rowKeys.map((rk) => (
-              <Table.Tr key={rk}>
-                <Table.Th>{dimValue(d0, rk)}</Table.Th>
-                {cols.map((c) => {
-                  const v = cell.get(`${rk}|${c}`);
-                  return (
-                    <Table.Td key={c} ta="right" style={{ ...NUM, cursor: v == null ? undefined : "pointer" }} onClick={() => v != null && onPick({ [d0]: rk, [d1]: c })}>
-                      {v == null ? "" : metricValue(metric, v)}
-                    </Table.Td>
-                  );
-                })}
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
+      <Table className="min-w-[480px] text-sm">
+        <TableHeader>
+          <TableRow><TableHead>{DIM_LABEL[d0]} \ {DIM_LABEL[d1]}</TableHead>{cols.map((c) => <TableHead key={c} className="text-right">{dimValue(d1, c)}</TableHead>)}</TableRow>
+        </TableHeader>
+        <TableBody>
+          {rowKeys.map((rk) => (
+            <TableRow key={rk}>
+              <TableHead>{dimValue(d0, rk)}</TableHead>
+              {cols.map((c) => {
+                const v = cell.get(`${rk}|${c}`);
+                return (
+                  <TableCell key={c} className={cn("text-right", NUM, v != null && "cursor-pointer")} onClick={() => v != null && onPick({ [d0]: rk, [d1]: c })}>
+                    {v == null ? "" : metricValue(metric, v)}
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     );
   }
   return (
-    <Table.ScrollContainer minWidth={400}>
-      <Table fz="sm" highlightOnHover>
-        <Table.Thead>
-          <Table.Tr><Table.Th>{d0 ? DIM_LABEL[d0] : ""}</Table.Th><Table.Th ta="right">{METRIC_LABEL[metric]}</Table.Th><Table.Th ta="right">Transactions</Table.Th>{onExclude && <Table.Th />}</Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {rows.map((r, i) => (
-            <Table.Tr key={r.d0 ?? i} style={{ cursor: "pointer" }} onClick={() => onPick(d0 ? { [d0]: r.d0 } : {})}>
-              <Table.Td>{dimValue(d0, r.d0)}</Table.Td>
-              <Table.Td ta="right" style={NUM}>{metricValue(metric, r.value)}</Table.Td>
-              <Table.Td ta="right" style={NUM}>{r.n}</Table.Td>
-              {onExclude && (
-                <Table.Td ta="right">
-                  <Button size="compact-xs" variant="subtle" aria-label={`Exclude ${r.d0}`} onClick={(e) => { e.stopPropagation(); onExclude(r.d0!); }}>Exclude</Button>
-                </Table.Td>
-              )}
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <Table className="min-w-[400px] text-sm">
+      <TableHeader>
+        <TableRow><TableHead>{d0 ? DIM_LABEL[d0] : ""}</TableHead><TableHead className="text-right">{METRIC_LABEL[metric]}</TableHead><TableHead className="text-right">Transactions</TableHead>{onExclude && <TableHead />}</TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r, i) => (
+          <TableRow key={r.d0 ?? i} className="cursor-pointer" onClick={() => onPick(d0 ? { [d0]: r.d0 } : {})}>
+            <TableCell>{dimValue(d0, r.d0)}</TableCell>
+            <TableCell className={cn("text-right", NUM)}>{metricValue(metric, r.value)}</TableCell>
+            <TableCell className={cn("text-right", NUM)}>{r.n}</TableCell>
+            {onExclude && (
+              <TableCell className="text-right">
+                <Button size="xs" variant="ghost" aria-label={`Exclude ${r.d0}`} onClick={(e) => { e.stopPropagation(); onExclude(r.d0!); }}>Exclude</Button>
+              </TableCell>
+            )}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

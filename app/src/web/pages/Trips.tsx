@@ -1,6 +1,14 @@
-import { Anchor, Button, Checkbox, Container, Group, Modal, Paper, Stack, Table, Text, TextInput, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useState } from "react";
+import { toast } from "sonner";
+
+import { Field } from "@/components/pick";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { api, runQuery, type AnalyticsQuery, type Txn } from "../api";
 import { money2 } from "../format";
@@ -54,32 +62,32 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
     ["Count", String(count)],
   ];
   return (
-    <Stack mb="md">
-      <Group>
+    <div className="mb-4 grid gap-4">
+      <div className="flex flex-wrap gap-4">
         {cards.map(([label, value]) => (
-          <Paper key={label} withBorder p="md" aria-label={label}>
-            <Text c="dimmed" size="sm">{label}</Text>
-            <Text fw={600} size="xl">{value}</Text>
-          </Paper>
+          <Card key={label} aria-label={label} className="gap-1 p-4">
+            <p className="text-sm text-muted-foreground">{label}</p>
+            <p className="text-xl font-semibold">{value}</p>
+          </Card>
         ))}
-      </Group>
+      </div>
       <Table aria-label="By category">
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Category</Table.Th>
-            <Table.Th>Total</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Category</TableHead>
+            <TableHead>Total</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {cats.rows.map((r) => (
-            <Table.Tr key={String(r.d0)}>
-              <Table.Td>{String(r.d0 ?? "Uncategorized")}</Table.Td>
-              <Table.Td>{money2(Number(r.value))}</Table.Td>
-            </Table.Tr>
+            <TableRow key={String(r.d0)}>
+              <TableCell>{String(r.d0 ?? "Uncategorized")}</TableCell>
+              <TableCell>{money2(Number(r.value))}</TableCell>
+            </TableRow>
           ))}
-        </Table.Tbody>
+        </TableBody>
       </Table>
-    </Stack>
+    </div>
   );
 }
 
@@ -102,7 +110,7 @@ function TripPage({ trip, onBack }: { trip: Trip; onBack: () => void }) {
       await Promise.all(items.map((t) => api(`/trips/${trip.id}/transactions`, { transaction_id: t.id })));
       setVersion((v) => v + 1);
     } catch (e) {
-      notifications.show({ color: "red", title: "Add failed", message: (e as Error).message });
+      toast.error("Add failed", { description: (e as Error).message });
     } finally {
       setBusy(false);
     }
@@ -115,57 +123,55 @@ function TripPage({ trip, onBack }: { trip: Trip; onBack: () => void }) {
     });
 
   return (
-    <Container size="xl" py="lg">
-      <Anchor component="button" type="button" onClick={onBack} mb="sm">Back to trips</Anchor>
-      <Title order={1} size="h2">{trip.name}</Title>
-      <Text c="dimmed" mb="md">{day(trip.start_date)} – {day(trip.end_date)}</Text>
+    <div className="mx-auto max-w-screen-xl px-4 py-6">
+      <Button variant="link" className="mb-2 h-auto p-0" onClick={onBack}>Back to trips</Button>
+      <h1 className="text-2xl font-semibold">{trip.name}</h1>
+      <p className="mb-4 text-muted-foreground">{day(trip.start_date)} – {day(trip.end_date)}</p>
       <Summary trip={trip} version={version} />
       {(linked.data ?? []).length > 0 && (
-        <Table mb="md" aria-label="Trip transactions">
-          <Table.Tbody>
+        <Table className="mb-4" aria-label="Trip transactions">
+          <TableBody>
             {(linked.data ?? []).map((t) => (
-              <Table.Tr key={t.id}>
-                <Table.Td>{t.merchant}</Table.Td>
-                <Table.Td>{day(t.date)}</Table.Td>
-                <Table.Td><Amount v={t.amount} /></Table.Td>
-              </Table.Tr>
+              <TableRow key={t.id}>
+                <TableCell>{t.merchant}</TableCell>
+                <TableCell>{day(t.date)}</TableCell>
+                <TableCell><Amount v={t.amount} /></TableCell>
+              </TableRow>
             ))}
-          </Table.Tbody>
+          </TableBody>
         </Table>
       )}
       {!reviewing && <Button onClick={() => setReviewing(true)}>Review suggestions</Button>}
       {reviewing && (
-        <Stack>
+        <div className="grid gap-4">
           <LoadState loading={sugg.loading && !sugg.data} error={sugg.error} />
-          {sugg.data && !current && <Text c="dimmed">No more suggestions</Text>}
+          {sugg.data && !current && <p className="text-muted-foreground">No more suggestions</p>}
           {current && (
-            <Paper withBorder p="md" aria-label="Current suggestion">
-              <Text c="dimmed" size="sm">{left.length} suggestions left</Text>
-              <Title order={2} size="h4">{current.merchant}</Title>
-              <Text>{current.date} · {current.category}</Text>
-              <Text mb="sm"><Amount v={current.amount} /></Text>
-              <Group>
-                <Button loading={busy} onClick={() => add([current])}>Accept</Button>
-                <Button variant="default" onClick={() => setRejected((r) => new Set(r).add(current.id))}>Reject</Button>
-                <Button variant="subtle" disabled={left.length < 2} onClick={() => setIdx(idx + 1)}>Next</Button>
-              </Group>
-              <Checkbox
-                mt="sm"
-                label="Include in Accept all"
-                checked={!unchecked.has(current.id)}
-                onChange={() => toggle(current.id)}
-              />
-            </Paper>
+            <Card aria-label="Current suggestion" className="gap-1 p-4">
+              <p className="text-sm text-muted-foreground">{left.length} suggestions left</p>
+              <h2 className="text-lg font-semibold">{current.merchant}</h2>
+              <p>{current.date} · {current.category}</p>
+              <p className="mb-2"><Amount v={current.amount} /></p>
+              <div className="flex gap-2">
+                <Button disabled={busy} onClick={() => add([current])}>Accept</Button>
+                <Button variant="outline" onClick={() => setRejected((r) => new Set(r).add(current.id))}>Reject</Button>
+                <Button variant="ghost" disabled={left.length < 2} onClick={() => setIdx(idx + 1)}>Next</Button>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <Checkbox id="in-accept-all" checked={!unchecked.has(current.id)} onCheckedChange={() => toggle(current.id)} />
+                <Label htmlFor="in-accept-all">Include in Accept all</Label>
+              </div>
+            </Card>
           )}
           {left.length > 0 && (
-            <Group>
-              <Button variant="light" loading={busy} disabled={!chosen.length} onClick={() => add(chosen)}>Accept all</Button>
-              <Text c="dimmed" size="sm">{chosen.length} selected</Text>
-            </Group>
+            <div className="flex items-center gap-3">
+              <Button variant="secondary" disabled={busy || !chosen.length} onClick={() => add(chosen)}>Accept all</Button>
+              <span className="text-sm text-muted-foreground">{chosen.length} selected</span>
+            </div>
           )}
-        </Stack>
+        </div>
       )}
-    </Container>
+    </div>
   );
 }
 
@@ -183,7 +189,7 @@ export function Trips() {
       setDraft(null);
       setVersion((v) => v + 1);
     } catch (e) {
-      notifications.show({ color: "red", title: "Trip failed", message: (e as Error).message });
+      toast.error("Trip failed", { description: (e as Error).message });
     } finally {
       setBusy(false);
     }
@@ -198,33 +204,33 @@ export function Trips() {
   const list = trips.data ?? [];
   if (open) return <TripPage trip={open} onBack={() => setOpen(null)} />;
   return (
-    <Container size="xl" py="lg">
-      <Group justify="space-between" mb="md">
-        <Title order={1} size="h2">Trips</Title>
+    <div className="mx-auto max-w-screen-xl px-4 py-6">
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Trips</h1>
         <Button onClick={() => setDraft({ name: "", start_date: "", end_date: "" })}>New trip</Button>
-      </Group>
+      </div>
       <LoadState loading={trips.loading && !trips.data} error={trips.error} empty={!trips.loading && !trips.error && list.length === 0} emptyText="No trips yet" />
       {list.length > 0 && (
         <Table>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Name</Table.Th>
-              <Table.Th>Start</Table.Th>
-              <Table.Th>End</Table.Th>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Start</TableHead>
+              <TableHead>End</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {list.map((t) => (
-              <Table.Tr key={t.id}>
-                <Table.Td><Anchor component="button" type="button" onClick={() => setOpen(t)}>{t.name}</Anchor></Table.Td>
-                <Table.Td>{day(t.start_date)}</Table.Td>
-                <Table.Td>{day(t.end_date)}</Table.Td>
-                <Table.Td>
-                  <Group gap="xs" justify="flex-end">
+              <TableRow key={t.id}>
+                <TableCell><Button variant="link" className="h-auto p-0" onClick={() => setOpen(t)}>{t.name}</Button></TableCell>
+                <TableCell>{day(t.start_date)}</TableCell>
+                <TableCell>{day(t.end_date)}</TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-2">
                     <Button
                       size="xs"
-                      variant="default"
+                      variant="outline"
                       aria-label={`Edit ${t.name}`}
                       onClick={() => setDraft({ id: t.id, name: t.name, start_date: day(t.start_date), end_date: day(t.end_date) })}
                     >
@@ -232,8 +238,7 @@ export function Trips() {
                     </Button>
                     <Button
                       size="xs"
-                      color="red"
-                      variant="light"
+                      variant="destructive"
                       aria-label={`Delete ${t.name}`}
                       onClick={() => {
                         if (!confirm(`Delete ${t.name}?`)) return;
@@ -242,30 +247,34 @@ export function Trips() {
                     >
                       Delete
                     </Button>
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
+                  </div>
+                </TableCell>
+              </TableRow>
             ))}
-          </Table.Tbody>
+          </TableBody>
         </Table>
       )}
-      <Modal opened={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Edit trip" : "New trip"}>
-        {draft && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save();
-            }}
-          >
-            <Stack>
-              <TextInput label="Name" required data-autofocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.currentTarget.value })} />
-              <TextInput label="Start date" type="date" value={draft.start_date} onChange={(e) => setDraft({ ...draft, start_date: e.currentTarget.value })} />
-              <TextInput label="End date" type="date" value={draft.end_date} min={draft.start_date || undefined} onChange={(e) => setDraft({ ...draft, end_date: e.currentTarget.value })} />
-              <Button type="submit" loading={busy} disabled={!draft.name.trim()}>Save trip</Button>
-            </Stack>
-          </form>
-        )}
-      </Modal>
-    </Container>
+      <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{draft?.id ? "Edit trip" : "New trip"}</DialogTitle>
+          </DialogHeader>
+          {draft && (
+            <form
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+            >
+              <Field label="Name">{(id) => <Input id={id} required autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />}</Field>
+              <Field label="Start date">{(id) => <Input id={id} type="date" value={draft.start_date} onChange={(e) => setDraft({ ...draft, start_date: e.target.value })} />}</Field>
+              <Field label="End date">{(id) => <Input id={id} type="date" value={draft.end_date} min={draft.start_date || undefined} onChange={(e) => setDraft({ ...draft, end_date: e.target.value })} />}</Field>
+              <Button type="submit" disabled={busy || !draft.name.trim()}>Save trip</Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
