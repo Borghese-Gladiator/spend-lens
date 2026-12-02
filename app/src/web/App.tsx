@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
@@ -94,9 +95,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const isActive = (href: string) => path === href || (href !== "/" && path.startsWith(`${href}/`));
   const current = ALL.find((i) => isActive(i.href));
   const empty = meta && meta.accounts.length === 0 && path !== "/" && !NO_EMPTY_STATE.some((p) => path.startsWith(p));
-  const narrow = collapsed && !opened;
-
-  const link = (i: Item, nested = false) => (
+  const link = (i: Item, narrow: boolean, nested = false) => (
     <Link
       key={i.href}
       href={i.href}
@@ -119,22 +118,14 @@ export default function Shell({ children }: { children: ReactNode }) {
     </Link>
   );
 
-  return (
-    <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump, setCrumb }}>
-      <div className={cn("min-h-screen bg-header", collapsed ? "md:pl-14" : "md:pl-56")}>
-        <aside
-          className={cn(
-            "fixed bottom-0 left-0 z-40 w-full flex-col gap-1 bg-header p-2 md:top-0 md:flex",
-            collapsed ? "md:w-14" : "md:w-56",
-            opened ? "top-10 flex" : "hidden",
-          )}
-        >
+  const navBody = (narrow: boolean) => (
+    <>
           <Link href="/" className="flex h-8 items-center gap-2 px-2 mb-2" aria-label="Spend Lens home">
             <Logo />
             {!narrow && <span className="font-semibold">Spend Lens</span>}
           </Link>
           <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
-            {TOP.map((i) => link(i))}
+            {TOP.map((i) => link(i, narrow))}
             <button
               type="button"
               aria-expanded={setupOpen}
@@ -147,13 +138,26 @@ export default function Shell({ children }: { children: ReactNode }) {
               {!narrow && <ChevronDown className={cn("size-3.5 transition-transform", !setupOpen && "-rotate-90")} aria-hidden="true" />}
               {narrow && <span className="sr-only">Setup</span>}
             </button>
-            {setupOpen && SETUP.map((i) => link(i, true))}
-            <div className="mt-auto pt-3">{link(SETTINGS)}</div>
+            {setupOpen && SETUP.map((i) => link(i, narrow, true))}
+            <div className="mt-auto pt-3">{link(SETTINGS, narrow)}</div>
           </nav>
+    </>
+  );
+
+  return (
+    <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump, setCrumb }}>
+      <div className={cn("min-h-screen bg-header", collapsed ? "md:pl-14" : "md:pl-56")}>
+        <aside
+          className={cn(
+            "fixed inset-y-0 left-0 z-40 hidden flex-col gap-1 bg-header p-2 md:flex",
+            collapsed ? "w-14" : "w-56",
+          )}
+        >
+          {navBody(collapsed)}
           <Button
             variant="ghost"
             size="sm"
-            className="hidden justify-start gap-2 px-2 text-muted-foreground md:flex"
+            className="justify-start gap-2 px-2 text-muted-foreground"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             onClick={() => setCollapsed(!collapsed)}
@@ -162,6 +166,12 @@ export default function Shell({ children }: { children: ReactNode }) {
             {!collapsed && "Collapse"}
           </Button>
         </aside>
+        <Sheet open={opened} onOpenChange={setOpened}>
+          <SheetContent side="left" showCloseButton={false} className="w-64 gap-1 bg-header p-2 md:hidden">
+            <SheetTitle className="sr-only">Navigation</SheetTitle>
+            {navBody(false)}
+          </SheetContent>
+        </Sheet>
         <div className="flex min-h-screen flex-col">
           <header className="sticky top-0 z-30 flex h-10 items-center gap-2 bg-header pl-4 pr-4 md:pl-2">
             <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Toggle navigation" onClick={() => setOpened(!opened)}>

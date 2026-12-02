@@ -53,7 +53,7 @@ async function login(req: Request, password: string, secret: string, limit: numb
  * - Vercel Cron: `Authorization: Bearer CRON_SECRET`, only on /api/cron/*.
  * - No APP_PASSWORD, or no SESSION_SECRET or ROOT_SECRET: refuse everything, unless NODE_ENV is development.
  */
-const PUBLIC = /^\/(favicon\.ico|apple-icon\.png|manifest\.webmanifest|icons\/[^/]+\.png)$/;
+const PUBLIC = /^\/(favicon\.ico|apple-icon\.png|manifest\.webmanifest|sw\.js|offline\.html|icons\/[^/]+\.png)$/;
 
 export async function authorize(req: Request, env: NodeJS.ProcessEnv = process.env): Promise<Response | null> {
   const path = new URL(req.url).pathname;

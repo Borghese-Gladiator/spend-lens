@@ -14,6 +14,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <Toaster />
         {children}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");`,
+          }}
+        />
       </body>
     </html>
   );
