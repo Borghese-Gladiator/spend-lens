@@ -93,7 +93,7 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   const isActive = (href: string) => path === href || (href !== "/" && path.startsWith(`${href}/`));
   const current = ALL.find((i) => isActive(i.href));
-  const empty = meta && meta.accounts.length === 0 && !NO_EMPTY_STATE.some((p) => path.startsWith(p));
+  const empty = meta && meta.accounts.length === 0 && path !== "/" && !NO_EMPTY_STATE.some((p) => path.startsWith(p));
   const narrow = collapsed && !opened;
 
   const link = (i: Item, nested = false) => (

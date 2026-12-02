@@ -140,7 +140,15 @@ const AskRequest =z.object({ question: z.string().min(3).max(500) });
 const PublicTokenIn = z.object({ public_token: z.string(), institution: z.string().nullish() });
 const DeleteAllIn = z.object({ confirm: z.literal("delete") });
 
-const TagName = z.string().trim().min(1).max(100);
+const CHECKLIST = [
+  ["connect", "Connect a bank, or import a CSV file", "/accounts"],
+  ["categories", "Check the categories", "/categories"],
+  ["review", "Review the first 10 transactions", "/transactions"],
+  ["rule", "Make one rule", "/rules"],
+  ["trip", "Make one trip", "/trips"],
+] as const;
+
+const TagName =z.string().trim().min(1).max(100);
 const TagRenameIn = z.object({ from: TagName, to: TagName });
 const TagDeleteIn = z.object({ name: TagName });
 
@@ -767,6 +775,36 @@ const ROUTES: [string, string, Handler][] = [
       return { ok: true };
     },
   ],
+  [
+    "GET",
+    "checklist",
+    async ({ db }) => {
+      const r = (await one<Record<string, boolean>>(
+        db,
+        `SELECT EXISTS (SELECT 1 FROM transactions) AS connect,
+                EXISTS (SELECT 1 FROM reportable) AND NOT EXISTS (SELECT 1 FROM reportable WHERE category_id IS NULL) AS categories,
+                (SELECT COUNT(*) FROM transactions WHERE reviewed) >= 10 AS review,
+                EXISTS (SELECT 1 FROM rules) AS rule,
+                EXISTS (SELECT 1 FROM trips) AS trip,
+                COALESCE((SELECT value = 'true'::jsonb FROM app_settings WHERE key = 'checklist_hidden'), FALSE) AS hidden`,
+      ))!;
+      return {
+        hidden: r.hidden,
+        steps: CHECKLIST.map(([key, label, href]) => ({ key, label, href, done: r[key] })),
+      };
+    },
+  ],
+  [
+    "POST",
+    "checklist/hide",
+    async ({ db }) => {
+      await db.query(
+        `INSERT INTO app_settings (key, value) VALUES ('checklist_hidden', 'true')
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      );
+      return { hidden: true };
+    },
+  ],
   ["GET", "sync-runs", async ({ db }) => db.query("SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 50")],
   [
     "POST",
@@ -774,7 +812,7 @@ const ROUTES: [string, string, Handler][] = [
     async ({ db }, { body }) => {
       DeleteAllIn.parse(body);
       await db.query(
-        "TRUNCATE transaction_changes, trip_transactions, trips, not_duplicates,rule_executions, rules, transactions, accounts, categories, plaid_items, sync_runs, saved_queries, idempotency_keys RESTART IDENTITY",
+        "TRUNCATE transaction_changes, trip_transactions, trips, not_duplicates,rule_executions, rules, transactions, accounts, categories, plaid_items, sync_runs, saved_queries, idempotency_keys, app_settings RESTART IDENTITY",
       );
       return { ok: true };
     },
