@@ -12,8 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { api } from "./api";
-import { money2 } from "./format";
-import { LoadState, Panel, useApp, useAsync } from "./shared";
+import { date, money2 } from "./format";
+import { LoadState, Panel, useApp, useAsync, useConfirm } from "./shared";
 
 interface Detail {
   id: number;
@@ -71,6 +71,7 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [parts, setParts] = useState<Part[] | null>(null);
   const [splitError, setSplitError] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   if (!data) {
     return (
@@ -128,7 +129,7 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
     }
   };
   const removeSplit = async () => {
-    if (!confirm("Remove the split? The parts are deleted and this transaction counts again.")) return;
+    if (!(await confirm("Remove the split?", "The parts are deleted and this transaction counts again.", "Remove split"))) return;
     await api(`/transactions/${id}/split`, undefined, "DELETE");
     setParts(null);
     bump();
@@ -142,7 +143,7 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
   return (
     <Panel
       title={data.merchant ?? data.payee_raw}
-      subtitle={`${data.date} · ${data.account} · ${money2(data.amount)} ${data.currency}`}
+      subtitle={`${date(data.date)} · ${data.account} · ${money2(data.amount)} ${data.currency}`}
       onClose={onClose}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -283,13 +284,14 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
           <TableRow className="border-0"><TableHead className="w-32">Payee (raw)</TableHead><TableCell>{data.payee_raw ?? "—"}</TableCell></TableRow>
           <TableRow className="border-0"><TableHead>Source</TableHead><TableCell>{data.source}{data.source_id ? ` · ${data.source_id}` : ""}</TableCell></TableRow>
           <TableRow className="border-0"><TableHead>Status</TableHead><TableCell>{data.is_pending ? "Pending" : "Posted"}{data.user_edited ? " · edited by you" : ""}</TableCell></TableRow>
-          <TableRow className="border-0"><TableHead>Updated</TableHead><TableCell>{data.updated_at}</TableCell></TableRow>
+          <TableRow className="border-0"><TableHead>Updated</TableHead><TableCell>{new Date(data.updated_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</TableCell></TableRow>
         </TableBody>
       </Table>
       <details>
         <summary>Raw data</summary>
         <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(data.raw, null, 2)}</pre>
       </details>
+      {confirmDialog}
     </Panel>
   );
 }

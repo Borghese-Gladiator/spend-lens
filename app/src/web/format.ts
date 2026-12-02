@@ -52,6 +52,24 @@ export const dimValue = (dim: Dimension | undefined, v: string | undefined) => {
   }
 };
 
+const parts = (d: string) => d.slice(0, 10).split("-").map(Number);
+
+export const date = (d: string | null | undefined) => {
+  if (!d) return "—";
+  const [y, m, day] = parts(d);
+  return `${MONTHS[m - 1]} ${day}, ${y}`;
+};
+
+export function dateRange(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start || !end) return start || end ? date(start || end) : "No dates";
+  const [y1, m1, d1] = parts(start);
+  const [y2, m2, d2] = parts(end);
+  if (y1 !== y2) return `${date(start)} – ${date(end)}`;
+  if (m1 !== m2) return `${MONTHS[m1 - 1]} ${d1} – ${MONTHS[m2 - 1]} ${d2}, ${y1}`;
+  if (d1 !== d2) return `${MONTHS[m1 - 1]} ${d1} – ${d2}, ${y1}`;
+  return date(start);
+}
+
 const AGO_UNITS: [number, string][] = [
   [365 * 86_400, "year"],
   [30 * 86_400, "month"],

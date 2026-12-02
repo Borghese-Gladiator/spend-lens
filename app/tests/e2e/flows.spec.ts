@@ -90,12 +90,12 @@ test.describe("Accounts page", () => {
     await signIn(page);
     await restoreMockBank(page);
     await page.goto("/accounts");
-    page.on("dialog", (d) => d.accept());
 
     const group = page.getByRole("region", { name: "Mock Bank" });
     await expect(group).toBeVisible();
     await group.getByRole("button", { name: "Disconnect" }).click();
     await page.getByRole("menuitem", { name: "Disconnect, keep transactions" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText("Disconnected Mock Bank. Its transactions stay.")).toBeVisible();
     await expect(group).toHaveCount(0);
     await expect(page.getByRole("link", { name: /View transactions for Mock Bank Checking/ })).toBeVisible();
@@ -134,8 +134,8 @@ test.describe("Split a transaction", () => {
     await page.getByRole("button", { name: "Save split" }).click();
     await expect(page.getByRole("button", { name: "Edit split" })).toBeVisible();
 
-    page.on("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Remove split" }).click();
+    await page.getByRole("dialog", { name: "Remove the split?" }).getByRole("button", { name: "Remove split" }).click();
     await expect(page.getByRole("button", { name: "Split this transaction" })).toBeVisible();
     expect(problems).toEqual([]);
   });
@@ -201,7 +201,8 @@ test.describe("Merchants and rules", () => {
 
     const row = page.getByRole("table", { name: "Rules list" }).getByRole("row").filter({ hasText: text });
     await expect(row).toContainText("merchant First");
-    await row.getByRole("button", { name: "Edit" }).click();
+    await row.getByRole("button", { name: /Actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
     await page.getByRole("textbox", { name: "Set merchant" }).fill("Second");
     await page.getByRole("button", { name: "Save rule" }).click();
     await expect(page.getByRole("table", { name: "Rules list" }).getByRole("row").filter({ hasText: text })).toContainText("merchant Second");

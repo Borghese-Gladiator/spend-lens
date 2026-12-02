@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { api, type Account } from "../api";
 import { ago, money2 } from "../format";
-import { LoadState, NUM, Section, Toolbar, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, Toolbar, useApp, useAsync, useConfirm } from "../shared";
 
 interface PlaidItem {
   id: number;
@@ -73,6 +73,7 @@ export function Accounts() {
   const runs = useAsync(() => api<SyncRun[]>("/sync-runs"), [version]);
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [merge, setMerge] = useState<{ id: number; name: string } | null>(null);
   const [mergeInto, setMergeInto] = useState<string | null>(null);
   const [rename, setRename] = useState<{ id: number; value: string } | null>(null);
@@ -148,12 +149,12 @@ export function Accounts() {
       return "Reconnected.";
     });
 
-  const disconnect = (it: PlaidItem, deleteData: boolean) => {
+  const disconnect = async (it: PlaidItem, deleteData: boolean) => {
     const name = it.institution ?? "this bank";
     const warning = deleteData
       ? `Disconnect ${name} and delete its accounts and all their transactions? You cannot undo this.`
       : `Disconnect ${name}? Its accounts and transactions stay. New transactions stop syncing.`;
-    if (!confirm(warning)) return;
+    if (!(await confirm(deleteData ? `Delete ${name} data?` : `Disconnect ${name}?`, warning, deleteData ? "Delete" : "Disconnect"))) return;
     run("Disconnecting", async () => {
       await api(`/plaid/items/${it.id}${deleteData ? "?data=delete" : ""}`, undefined, "DELETE");
       return deleteData ? `Disconnected ${name} and deleted its data.` : `Disconnected ${name}. Its transactions stay.`;
@@ -226,11 +227,11 @@ export function Accounts() {
                   <Button size="xs" variant="outline" disabled={busy} onClick={() => syncItem(g.item!.id)}>Sync now</Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button size="xs" variant="ghost" className="text-destructive" disabled={busy}>Disconnect</Button>
+                      <Button size="xs" variant="ghost" disabled={busy}>Disconnect</Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => disconnect(g.item!, false)}>Disconnect, keep transactions</DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onSelect={() => disconnect(g.item!, true)}>Disconnect and delete transactions</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => disconnect(g.item!, true)}>Disconnect and delete transactions</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -257,8 +258,8 @@ export function Accounts() {
                             <DropdownMenuItem onSelect={() => setCutover({ id: a.id, name: a.name, value: a.history_cutover ?? "" })}>
                               History cutover{a.history_cutover ? `: ${a.history_cutover}` : "…"}
                             </DropdownMenuItem>
-                            <DropdownMenuItem variant="destructive" onSelect={async () => {
-                              if (!confirm(`Delete ${a.name} and all ${a.txn_count} of its transactions? You cannot undo this.`)) return;
+                            <DropdownMenuItem onSelect={async () => {
+                              if (!(await confirm(`Delete ${a.name}?`, `All ${a.txn_count} of its transactions are deleted. You cannot undo this.`))) return;
                               await api(`/accounts/${a.id}`, undefined, "DELETE");
                               refresh();
                             }}>Delete</DropdownMenuItem>
@@ -334,6 +335,7 @@ export function Accounts() {
         </DialogContent>
       </Dialog>
 
+      {confirmDialog}
       <CsvImport onDone={refresh} />
 
       <Section title="Sync and import history">
@@ -349,7 +351,7 @@ export function Accounts() {
             <TableBody>
               {runs.data.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className={NUM}>{r.started_at.replace("T", " ").slice(0, 16)}</TableCell>
+                  <TableCell className={NUM}>{new Date(r.started_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</TableCell>
                   <TableCell>{r.source}</TableCell>
                   <TableCell className={r.status === "error" ? "text-destructive" : undefined}>{r.status}</TableCell>
                   <TableCell className={cn("text-right", NUM)}>{r.added}</TableCell>

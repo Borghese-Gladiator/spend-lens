@@ -1,5 +1,5 @@
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Field, Pick } from "@/components/pick";
@@ -12,8 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import type { Category } from "../api";
 import { api } from "../api";
-import { money2 } from "../format";
-import { NUM, Panel, useApp } from "../shared";
+import { date, money2 } from "../format";
+import { EmptyState, NUM, Panel, RowMenu, useApp, useConfirm } from "../shared";
 
 const EMPTY: Omit<Category, "id"> = { name: "", group_name: "", kind: "expense", exclude_from_totals: false, archived: false };
 
@@ -131,6 +131,8 @@ export function Rules() {
   const [form, setForm] = useState<RuleForm>(() => formFromParam(params.get("rule")) ?? BLANK);
   const [editing, setEditing] = useState<Rule | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
+  const textRef = useRef<HTMLInputElement>(null);
   const load = () => api<Rule[]>("/rules").then(setRules);
   useEffect(() => {
     load();
@@ -174,6 +176,13 @@ export function Rules() {
         Rules run on new rows from CSV import and bank sync, in the order shown. A later rule wins over an earlier one.
         A rule never changes a row that you edited. Editing a rule does not change rows that it already changed.
       </p>
+      {rules.length === 0 && (
+        <EmptyState
+          text="No rules yet. A rule sets the category or merchant of new rows."
+          action={<Button variant="outline" onClick={() => textRef.current?.focus()}>Add a rule</Button>}
+        />
+      )}
+      {rules.length > 0 && (
       <Table className="text-sm" aria-label="Rules list">
         <TableHeader>
           <TableRow><TableHead>When</TableHead><TableHead>Then set</TableHead><TableHead /></TableRow>
@@ -192,7 +201,6 @@ export function Rules() {
                       setPreview({ id: r.id, ...p });
                       setStatus((s) => ({ ...s, [r.id]: `${p.count} matching ${p.count === 1 ? "row" : "rows"}` }));
                     }}>Preview</Button>
-                    <Button size="xs" variant="outline" onClick={() => startEdit(r)}>Edit</Button>
                     <Button size="xs" onClick={async () => {
                       const a = await api<{ execution_id: number; changed: number }>(`/rules/${r.id}/apply`, {});
                       setExecs((e) => ({ ...e, [r.id]: a.execution_id }));
@@ -207,13 +215,23 @@ export function Rules() {
                         bump();
                       }}>Undo</Button>
                     )}
-                    <Button size="xs" variant="outline" onClick={async () => {
-                      await api(`/rules/${r.id}`, undefined, "DELETE");
-                      if (editing?.id === r.id) reset();
-                      if (preview?.id === r.id) setPreview(null);
-                      load();
-                    }}>Delete</Button>
                     {status[r.id] && <span className="text-sm" role="status">{status[r.id]}</span>}
+                    <RowMenu
+                      label={`rule ${r.id}`}
+                      items={[
+                        { label: "Edit", onSelect: () => startEdit(r) },
+                        {
+                          label: "Delete",
+                          onSelect: async () => {
+                            if (!(await confirm("Delete this rule?", "Rows that it already changed stay as they are."))) return;
+                            await api(`/rules/${r.id}`, undefined, "DELETE");
+                            if (editing?.id === r.id) reset();
+                            if (preview?.id === r.id) setPreview(null);
+                            load();
+                          },
+                        },
+                      ]}
+                    />
                   </div>
                 </TableCell>
               </TableRow>
@@ -221,6 +239,8 @@ export function Rules() {
           })}
         </TableBody>
       </Table>
+      )}
+      {confirmDialog}
 
       {preview && (
         <div className="mt-4 grid gap-1" aria-label="Rule preview">
@@ -233,7 +253,7 @@ export function Rules() {
               <TableBody>
                 {preview.items.slice(0, 20).map((p) => (
                   <TableRow key={p.id} className="border-0">
-                    <TableCell>{p.date}</TableCell>
+                    <TableCell className="whitespace-nowrap text-subtle-foreground tabular-nums">{date(p.date)}</TableCell>
                     <TableCell>{p.payee}</TableCell>
                     <TableCell className="text-muted-foreground">{p.category ?? "Uncategorized"}</TableCell>
                     <TableCell className="text-right">{money2(p.amount)}</TableCell>
@@ -248,7 +268,7 @@ export function Rules() {
       <form onSubmit={submit}>
         <p className="mt-4 text-sm font-semibold">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</p>
         <div className="mt-2 flex flex-wrap items-end gap-2">
-          <Field label="Text contains" className="w-44">{(id) => <Input id={id} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
+          <Field label="Text contains" className="w-44">{(id) => <Input id={id} ref={textRef} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
           <Field label="Set merchant" className="w-40">{(id) => <Input id={id} placeholder="Starbucks" value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} />}</Field>
           <Pick label="Set category" clearable className="w-44" data={meta?.categories.map((c) => ({ value: String(c.id), label: c.name })) ?? []} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
           <Pick label="Set type" clearable className="w-48" data={TYPES} value={form.type} onChange={(v) => setForm({ ...form, type: v })} />
@@ -335,10 +355,10 @@ export function Merchants() {
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No transactions yet.</p>
+        <EmptyState text="No merchants yet. Merchants come from imported or synced transactions." action={<Button asChild variant="outline"><a href="/accounts">Open Accounts</a></Button>} />
       ) : (
         <div>
-          <Table className="min-w-[560px]" aria-label="Merchants list">
+          <Table className="min-w-[560px] max-w-4xl" aria-label="Merchants list">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-9" />
@@ -355,8 +375,8 @@ export function Merchants() {
                   <TableCell><Checkbox aria-label={`Select ${r.merchant}`} checked={picked.has(r.merchant)} onCheckedChange={() => toggle(r.merchant)} /></TableCell>
                   <TableCell className="font-medium">{r.merchant}</TableCell>
                   <TableCell className={`text-right text-subtle-foreground ${NUM}`}>{r.count}</TableCell>
-                  <TableCell className="text-subtle-foreground">{r.first}</TableCell>
-                  <TableCell className="text-subtle-foreground">{r.last}</TableCell>
+                  <TableCell className="text-subtle-foreground tabular-nums">{date(r.first)}</TableCell>
+                  <TableCell className="text-subtle-foreground tabular-nums">{date(r.last)}</TableCell>
                   <TableCell className="text-right"><Button size="xs" variant="outline" onClick={() => open([r.merchant])}>Rename</Button></TableCell>
                 </TableRow>
               ))}
@@ -438,6 +458,7 @@ export function TagsPage() {
   const [rows, setRows] = useState<{ name: string; count: number }[] | null>(null);
   const [edit, setEdit] = useState<{ from: string; to: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   useEffect(() => {
     api<{ name: string; count: number }[]>("/tags").then(setRows).catch((e: Error) => setErr(e.message));
   }, [version]);
@@ -456,9 +477,9 @@ export function TagsPage() {
     <div className="grid grid-cols-1 gap-4 p-4">
       <p className="text-sm text-muted-foreground">Rename a tag on every transaction. A rename to a tag that exists merges the two.</p>
       {err && <p className="text-sm text-destructive" role="alert">{err}</p>}
-      {rows?.length === 0 && <p className="text-sm text-muted-foreground">No tags yet. Add tags on a transaction or with a rule.</p>}
+      {rows?.length === 0 && <EmptyState text="No tags yet. Add tags on a transaction or with a rule." action={<Button asChild variant="outline"><a href="/rules">Open Rules</a></Button>} />}
       {rows && rows.length > 0 && (
-        <Table className="min-w-[420px]" aria-label="Tags list">
+        <Table className="min-w-[420px] max-w-2xl" aria-label="Tags list">
           <TableHeader>
             <TableRow><TableHead>Tag</TableHead><TableHead className="text-right">Count</TableHead><TableHead /></TableRow>
           </TableHeader>
@@ -467,19 +488,26 @@ export function TagsPage() {
               <TableRow key={t.name}>
                 <TableCell className="font-medium">{t.name}</TableCell>
                 <TableCell className={`text-right text-subtle-foreground ${NUM}`}>{t.count}</TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-2">
-                    <Button size="xs" variant="outline" aria-label={`Rename ${t.name}`} onClick={() => setEdit({ from: t.name, to: t.name })}>Rename</Button>
-                    <Button size="xs" variant="outline" aria-label={`Delete ${t.name}`} onClick={() => {
-                      if (confirm(`Remove the tag ${t.name} from ${t.count} transactions?`)) run("/tags/delete", { name: t.name });
-                    }}>Delete</Button>
-                  </div>
+                <TableCell className="w-10 text-right">
+                  <RowMenu
+                    label={t.name}
+                    items={[
+                      { label: "Rename", onSelect: () => setEdit({ from: t.name, to: t.name }) },
+                      {
+                        label: "Delete",
+                        onSelect: async () => {
+                          if (await confirm(`Delete the tag ${t.name}?`, `The tag is removed from ${t.count} transactions.`)) run("/tags/delete", { name: t.name });
+                        },
+                      },
+                    ]}
+                  />
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      {confirmDialog}
       <Dialog open={edit !== null} onOpenChange={(o) => !o && setEdit(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Rename tag</DialogTitle></DialogHeader>

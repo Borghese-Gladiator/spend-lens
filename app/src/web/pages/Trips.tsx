@@ -13,8 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { api, runQuery, type AnalyticsQuery, type Txn } from "../api";
-import { money2 } from "../format";
-import { Amount, LoadState, useApp, useAsync } from "../shared";
+import { date, dateRange, money2 } from "../format";
+import { Amount, EmptyState, LoadState, RowMenu, StatCards, useApp, useAsync, useConfirm } from "../shared";
 
 interface Trip {
   id: number;
@@ -51,29 +51,24 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
       ]),
     [trip.id, version],
   );
-  if (!sum.data) return <LoadState loading={sum.loading} error={sum.error} />;
+  if (!sum.data) return <LoadState loading={sum.loading} error={sum.error} rows={3} />;
   const [totalRes, countRes, cats] = sum.data;
   const total = Number(totalRes.rows[0]?.value ?? 0);
   const count = Number(countRes.rows[0]?.value ?? 0);
   const days = trip.start_date
     ? Math.max(1, Math.round((Date.parse(day(trip.end_date ?? trip.start_date)) - Date.parse(day(trip.start_date))) / 86_400_000) + 1)
     : 1;
+  const has = count > 0;
   const cards: [string, string][] = [
-    ["Total", money2(total)],
-    ["Per day", money2(total / days)],
-    ["Count", String(count)],
+    ["Total", has ? money2(total) : "—"],
+    ["Per day", has ? money2(total / days) : "—"],
+    ["Count", has ? String(count) : "—"],
   ];
   return (
     <div className="mb-4 grid gap-4">
-      <div className="flex flex-wrap gap-4">
-        {cards.map(([label, value]) => (
-          <Card key={label} aria-label={label} className="gap-1 p-4">
-            <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="text-xl font-semibold">{value}</p>
-          </Card>
-        ))}
-      </div>
-      <Table aria-label="By category">
+      <StatCards cards={cards} />
+      {cats.rows.length > 0 && (
+      <Table aria-label="By category" className="max-w-3xl">
         <TableHeader>
           <TableRow>
             <TableHead>Category</TableHead>
@@ -89,6 +84,7 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
           ))}
         </TableBody>
       </Table>
+      )}
     </div>
   );
 }
@@ -126,22 +122,29 @@ function TripPage({ trip }: { trip: Trip }) {
 
   return (
     <div className="mx-auto max-w-screen-xl px-4 py-6">
-      <p className="mb-4 text-subtle-foreground tabular-nums">{day(trip.start_date)} – {day(trip.end_date)}</p>
+      <p className="mb-4 text-subtle-foreground tabular-nums">{dateRange(trip.start_date, trip.end_date)}</p>
       <Summary trip={trip} version={version} />
       {(linked.data ?? []).length > 0 && (
-        <Table className="mb-4" aria-label="Trip transactions">
+        <Table className="mb-4 max-w-3xl" aria-label="Trip transactions">
           <TableBody>
             {(linked.data ?? []).map((t) => (
               <TableRow key={t.id}>
                 <TableCell>{t.merchant}</TableCell>
-                <TableCell>{day(t.date)}</TableCell>
+                <TableCell className="text-subtle-foreground tabular-nums">{date(t.date)}</TableCell>
                 <TableCell><Amount v={t.amount} /></TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
-      {!reviewing && <Button onClick={() => setReviewing(true)}>Review suggestions</Button>}
+      {!reviewing && (linked.data?.length === 0 ? (
+        <EmptyState
+          text="No transactions on this trip yet. Review the suggestions from the trip dates to add them."
+          action={<Button onClick={() => setReviewing(true)}>Review suggestions</Button>}
+        />
+      ) : (
+        linked.data && <Button onClick={() => setReviewing(true)}>Review suggestions</Button>
+      ))}
       {reviewing && (
         <div className="grid gap-4">
           <LoadState loading={sugg.loading && !sugg.data} error={sugg.error} />
@@ -150,7 +153,7 @@ function TripPage({ trip }: { trip: Trip }) {
             <Card aria-label="Current suggestion" className="gap-1 p-4">
               <p className="text-sm text-muted-foreground">{left.length} suggestions left</p>
               <h2 className="text-lg font-semibold">{current.merchant}</h2>
-              <p>{current.date} · {current.category}</p>
+              <p>{date(current.date)} · {current.category}</p>
               <p className="mb-2"><Amount v={current.amount} /></p>
               <div className="flex gap-2">
                 <Button disabled={busy} onClick={() => add([current])}>Accept</Button>
@@ -180,6 +183,7 @@ export function Trips() {
   const trips = useAsync(() => api<Trip[]>("/trips"), [version]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -201,56 +205,56 @@ export function Trips() {
   };
 
   const list = trips.data ?? [];
+  const create = () => setDraft({ name: "", start_date: "", end_date: "" });
   return (
-    <div className="mx-auto max-w-screen-xl px-4 py-6">
-      <div className="mb-4 flex items-center justify-end">
-        <Button onClick={() => setDraft({ name: "", start_date: "", end_date: "" })}>New trip</Button>
-      </div>
-      <LoadState loading={trips.loading && !trips.data} error={trips.error} empty={!trips.loading && !trips.error && list.length === 0} emptyText="No trips yet" />
+    <div className="mx-auto max-w-4xl px-4 py-6">
       {list.length > 0 && (
-        <Table>
+        <div className="mb-4 flex items-center justify-end">
+          <Button onClick={create}>New trip</Button>
+        </div>
+      )}
+      <LoadState
+        loading={trips.loading && !trips.data}
+        error={trips.error}
+        empty={!trips.loading && !trips.error && list.length === 0}
+        emptyText="No trips yet. Make a trip to see what it cost."
+        action={<Button onClick={create}>New trip</Button>}
+      />
+      {list.length > 0 && (
+        <Table aria-label="Trips list">
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
-              <TableHead>Start</TableHead>
-              <TableHead>End</TableHead>
-              <TableHead />
+              <TableHead>Dates</TableHead>
+              <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {list.map((t) => (
               <TableRow key={t.id}>
                 <TableCell><Link className="font-medium underline-offset-4 hover:underline" href={`/trips/${t.id}`}>{t.name}</Link></TableCell>
-                <TableCell className="text-subtle-foreground tabular-nums">{day(t.start_date)}</TableCell>
-                <TableCell className="text-subtle-foreground tabular-nums">{day(t.end_date)}</TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      aria-label={`Edit ${t.name}`}
-                      onClick={() => setDraft({ id: t.id, name: t.name, start_date: day(t.start_date), end_date: day(t.end_date) })}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="destructive"
-                      aria-label={`Delete ${t.name}`}
-                      onClick={() => {
-                        if (!confirm(`Delete ${t.name}?`)) return;
-                        void run(() => api(`/trips/${t.id}`, undefined, "DELETE"));
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  </div>
+                <TableCell className="text-subtle-foreground tabular-nums">{dateRange(t.start_date, t.end_date)}</TableCell>
+                <TableCell className="text-right">
+                  <RowMenu
+                    label={t.name}
+                    items={[
+                      { label: "Edit", onSelect: () => setDraft({ id: t.id, name: t.name, start_date: day(t.start_date), end_date: day(t.end_date) }) },
+                      {
+                        label: "Delete",
+                        onSelect: async () => {
+                          if (!(await confirm(`Delete ${t.name}?`, "The trip is deleted. Its transactions stay."))) return;
+                          void run(() => api(`/trips/${t.id}`, undefined, "DELETE"));
+                        },
+                      },
+                    ]}
+                  />
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      {confirmDialog}
       <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
         <DialogContent>
           <DialogHeader>
@@ -285,6 +289,15 @@ export function TripDetail() {
     setCrumb(trip?.name ?? null);
     return () => setCrumb(null);
   }, [trip?.name, setCrumb]);
-  if (!trip) return <LoadState loading={trips.loading} error={trips.error} empty={!!trips.data} emptyText="Trip not found." />;
+  if (!trip)
+    return (
+      <LoadState
+        loading={trips.loading}
+        error={trips.error}
+        empty={!!trips.data}
+        emptyText="Trip not found."
+        action={<Button asChild variant="outline"><Link href="/trips">Open Trips</Link></Button>}
+      />
+    );
   return <TripPage trip={trip} />;
 }

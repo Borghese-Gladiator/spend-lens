@@ -1,18 +1,22 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { cn } from "@/lib/utils";
 
 import type { Drill, Meta, Txn } from "./api";
 import { api } from "./api";
-import { money2 } from "./format";
+import { date, money2 } from "./format";
 
 interface AppCtx {
   meta: Meta | null;
@@ -47,12 +51,86 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 export function LoadState({
-  loading, error, empty, emptyText = "No transactions match these filters.",
-}: { loading?: boolean; error?: string | null; empty?: boolean; emptyText?: string }) {
+  loading, error, empty, emptyText = "No transactions match these filters.", action, rows = 5,
+}: { loading?: boolean; error?: string | null; empty?: boolean; emptyText?: string; action?: React.ReactNode; rows?: number }) {
   if (error) return <Alert variant="destructive" role="alert" className="my-4">{error}</Alert>;
-  if (loading) return <div className="grid place-items-center p-8"><Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" /></div>;
-  if (empty) return <p className="p-8 text-center text-muted-foreground">{emptyText}</p>;
+  if (loading)
+    return (
+      <div className="grid gap-2 py-2" role="status" aria-label="Loading">
+        {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-8 w-full" />)}
+      </div>
+    );
+  if (empty) return <EmptyState text={emptyText} action={action} />;
   return null;
+}
+
+export function EmptyState({ text, action }: { text: string; action?: React.ReactNode }) {
+  return (
+    <div className="grid justify-items-center gap-3 p-8 text-center">
+      <p className="text-muted-foreground">{text}</p>
+      {action}
+    </div>
+  );
+}
+
+export function StatCards({ cards }: { cards: [string, string][] }) {
+  return (
+    <div className="grid auto-cols-fr grid-flow-col gap-4">
+      {cards.map(([label, value]) => (
+        <Card key={label} aria-label={label} className="gap-1 p-4">
+          <p className="text-sm text-muted-foreground">{label}</p>
+          <p className={`text-xl font-semibold ${NUM}`}>{value}</p>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export function RowMenu({ label, items }: { label: string; items: { label: string; onSelect: () => void }[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="xs" variant="ghost" aria-label={`Actions for ${label}`}>⋯</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {items.map((i) => <DropdownMenuItem key={i.label} onSelect={i.onSelect}>{i.label}</DropdownMenuItem>)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+interface Ask {
+  title: string;
+  text?: string;
+  action?: string;
+  resolve: (ok: boolean) => void;
+}
+
+export function useConfirm() {
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const confirm = useCallback(
+    (title: string, text?: string, action = "Delete") => new Promise<boolean>((resolve) => setAsk({ title, text, action, resolve })),
+    [],
+  );
+  const close = (ok: boolean) => {
+    ask?.resolve(ok);
+    setAsk(null);
+  };
+  const dialog = (
+    <Dialog open={!!ask} onOpenChange={(o) => !o && close(false)}>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>{ask?.title}</DialogTitle>
+          {ask?.text && <DialogDescription>{ask.text}</DialogDescription>}
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => close(false)}>Cancel</Button>
+          <Button variant="destructive" onClick={() => close(true)}>{ask?.action}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+  return [confirm, dialog] as const;
 }
 
 export const NUM = "font-mono tabular-nums whitespace-nowrap";
@@ -118,7 +196,7 @@ export function TransactionTable({
 
   const cell = (t: Txn, c: ColId) => {
     switch (c) {
-      case "date": return <TableCell key={c} className="text-subtle-foreground tabular-nums">{t.date}</TableCell>;
+      case "date": return <TableCell key={c} className="text-subtle-foreground tabular-nums whitespace-nowrap">{date(t.date)}</TableCell>;
       case "merchant":
         return (
           <TableCell key={c} className="font-medium">
