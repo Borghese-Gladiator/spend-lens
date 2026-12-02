@@ -200,17 +200,16 @@ async function upsertAccounts(db: Db, itemPk: number, institution: string | null
   }
 }
 
-const title = (code: string) =>
-  code
-    .split("_")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-    .join(" ");
+export const sentence = (code: string) => {
+  const s = code.replace(/_/g, " ").toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
 async function category(db: Db, t: Json): Promise<number | null> {
   const { primary, detailed } = t.personal_finance_category ?? {};
   if (!primary) return null;
   const name = detailed?.startsWith(`${primary}_`) ? detailed.slice(primary.length + 1) : primary;
-  return categoryIdFor(db, title(name), title(primary));
+  return categoryIdFor(db, sentence(name), sentence(primary));
 }
 
 async function fetchAll(client: PlaidClient, token: string, cursor: string | null) {

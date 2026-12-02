@@ -77,7 +77,7 @@ it("runs the full sync lifecycle", async () => {
   expect(await scalar(db, "SELECT access_token_enc FROM plaid_items")).not.toContain("access-secret");
 
   const [p1] = await db.query("SELECT * FROM reportable WHERE payee_raw = 'Starbucks'");
-  expect([p1.amount, p1.is_pending, p1.category, p1.category_group]).toEqual([-5.25, true, "Coffee", "Food And Drink"]);
+  expect([p1.amount, p1.is_pending, p1.category, p1.category_group]).toEqual([-5.25, true, "Coffee", "Food and drink"]);
 
   await db.query("UPDATE transactions SET merchant = 'My Coffee', user_edited = TRUE WHERE source_id = 'p1'");
   fake.pages = [
