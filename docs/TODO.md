@@ -35,7 +35,63 @@ The icons come from a read of the code and the PRDs. No icon is a browser result
 
 ### 3. UI revamp (PRD 10)
 
-- ⬜ [ ] **UI/UX design pass.** Review each page for layout, spacing, empty states, and loading states. Make one list of fixes, and then do them.
+- ⬜ [ ] **Theming.** The colors are correct. The app looks amateur because of size, fonts, and accent use. Follow the Linear rules, and keep amber as the only accent color. All tokens are in `src/app/globals.css`.
+  - ⬜ [ ] **One font.** `TableCell` in `src/components/ui/table.tsx:85` sets `font-mono` on each cell, so names, dates, and buttons show in monospace. Remove it. Use `font-mono` only on amounts through `NUM` in `src/web/shared.tsx`, or use `tabular-nums` with the sans font. Remove the monospace from the chart labels in `src/web/Chart.tsx`.
+  - ⬜ [ ] **Size.** Set the base text to 14 px. Make nav rows and table rows about 32 px tall.
+  - ⬜ [ ] **Accent use.** Use amber only for the main action and a thin marker on the active nav item. Make chart bars a muted color, and use amber only on the bar under the mouse. Do not use amber for link text such as trip names.
+  - ⬜ [ ] **Text levels.** Add a third gray level for less important text, for example the dates and counts.
+  - ⬜ [ ] **Inset panel.** Show the page content in a raised panel with round corners on the sidebar color, as Linear and Klaviyo do. Remove the 1 px borders between the sidebar, the header, and the content.
+  - ⬜ [ ] **Logo.** Replace the "SL" text badge with the lens logo mark.
+  - 🤔 [ ] **Light mode.** `next-themes` is installed, but the app has a dark theme only. Decide if a light theme is necessary.
+- ⬜ [ ] **Shared patterns.** Apply these rules on each page.
+  - ⬜ [ ] **Dates.** Add one date helper in `src/web/format.ts`. Show "Dec 19 – 23, 2026", not `2026-12-19 – 2026-12-23`. Replace each raw ISO date in the pages.
+  - ⬜ [ ] **Empty states.** Give each list and table a message and one action when it has no rows. Do not show a table header with no rows. Example: the trip detail page shows an empty Category table and then the "Review suggestions" button.
+  - ⬜ [ ] **Zero stats.** When a stat has no data, show "—" or hide the stat card. Three cards with $0.00, $0.00, and 0 look broken.
+  - ⬜ [ ] **Stat cards.** Make stat cards a row of equal width. Now each card fits its content and looks like a small chip.
+  - ⬜ [ ] **Row actions.** Show the Edit and Delete buttons only when the mouse is on the row, or put them in a `⋯` menu. Show red only in the confirm dialog.
+  - ⬜ [ ] **Breadcrumbs.** Replace the "Back to trips" link with a breadcrumb in the top bar ("Trips › Quebec City"). Put the page title in the top bar, and remove the large page heading.
+  - ⬜ [ ] **Width.** Do not stretch a table with three short columns across the full page. Set a max width, or show the rows as cards.
+  - ⬜ [ ] **Margins.** Keep a right margin on the header controls. The "Last month (calendar)" select touches the right edge of the screen.
+  - ⬜ [ ] **Account menu.** Move "Sign out" from the bottom of the sidebar into an account menu. The Next.js dev badge covers it now.
+  - ⬜ [ ] **Loading states.** Show skeleton rows in place of a "Loading" text while a page loads.
+- ⬜ [ ] **Overview page.** Add a row of key numbers at the top: total spend, the change from the previous period, and the top category. Put the chart below it. Show the total as a large number, not in the small uppercase card title. Fill or remove the empty space below the chart, for example with the newest unreviewed transactions.
+- ⬜ [ ] **Transactions page.** Use the Lunch Money transactions page as the model for density.
+  - ⬜ [ ] Make the table the main element of the page, with fixed column widths and rows about 32 px tall.
+  - ⬜ [ ] Show the category, the account, and the tags as small labels. Cut long text with an ellipsis and show the full text in a tooltip.
+  - ⬜ [ ] Show the reviewed state as a small icon in each row.
+  - ⬜ [ ] Put the search box, the month picker, and the Filters button in one toolbar row. Show the active filters as chips that the user can remove.
+  - ⬜ [ ] Show the bulk action bar as a floating bar at the bottom of the page when the user selects rows.
+  - ⬜ [ ] Add a month summary panel on the right, with the spend for each category.
+- ⬜ [ ] **Analysis page.** Do this with the bug in the Bugs section.
+  - ⬜ [ ] Make the label column wide enough for the longest category name, or wrap the name. Now the chart cuts the names ("Bikes And Sco...").
+  - ⬜ [ ] `title()` in `src/server/plaid.ts:203` makes Plaid category names in Title Case ("Bikes And Scooters", "Gyms And Fitness Centers"). Use sentence case ("Bikes and scooters"). Rename the categories that exist with a one-time script.
+  - ⬜ [ ] Show the totals for the two periods as large numbers above the charts.
+  - ⬜ [ ] Use the same chart style as the Overview page: muted bars, amber on the mouse, and the sans font.
+  - ⬜ [ ] When the user clicks a category, open the Transactions page with that category and date range as filters.
+- ⬜ [ ] **Trips pages.**
+  - ⬜ [ ] On the list, show the total, the number of days, and the number of transactions for each trip.
+  - ⬜ [ ] On the detail page, show a short category bar chart in place of the plain table.
+- ⬜ [ ] **First-time walkthrough.** A new user now sees only "No data yet" with a link to Accounts (`src/web/App.tsx`). Show a setup checklist on the Overview page until each step is done:
+  1. Connect a bank, or import a CSV file.
+  2. Check the categories.
+  3. Review the first 10 transactions.
+  4. Make one rule.
+  5. Make one trip.
+  - Mark each step as done from the data, not from a click. Let the user hide the checklist. Store the hidden state in the database, not in `localStorage`.
+- ⬜ [ ] **Grouped sidebar.** Keep the navigation in the left sidebar. Group related links under a parent item that opens and closes, with the child links indented below it. Use small section headers between groups. A proposed layout:
+  - Overview, Transactions, Analysis, Trips (top level).
+  - **Setup** group: Accounts, Categories, Tags, Rules, Merchants.
+  - Settings (bottom, near Sign out).
+  - Open the group that holds the current page. Keep the open or closed state of each group after a reload.
+- ⬜ [ ] **Setup pages.** Give each setup area its own page in the Setup group. The Settings page now holds Categories, Merchants, and Rules in one long page (`src/web/pages/Settings.tsx`).
+  - Accounts: move the existing page into the group.
+  - Categories: move the Categories section to its own page.
+  - Tags: add a new page. List each tag with its transaction count, and let the user rename, merge, and delete a tag. Tags are a `TEXT[]` column on `transactions` and have no table or API now, so this needs new API routes.
+  - Rules: move the Rules section to its own page. Change the `#settings?rule=` link in `TxnDetail.tsx` to point to the Rules page.
+  - Merchants: move the Merchants section to its own page. Show the transaction count and the date range for each name. Put the search box and the rename action in a side panel.
+  - Settings: keep only "Your data" (export and delete all).
+- ⬜ [ ] **Collapsible sidebar.** Add a toggle button at the top of the left sidebar. When the sidebar is collapsed, show only the icons, with the label as a tooltip. Keep the collapsed state after a reload.
+- ⬜ [ ] **Path routes.** The app uses hash routes (`/#settings`) in `src/web/App.tsx`. Move to Next.js path routes (`/transactions`, `/settings`). Put the sidebar and header in an `(app)/layout.tsx`, and add one `page.tsx` for each page. Use `<Link>` and `usePathname()` in place of the hash. Change the hash query parsers in `Transactions.tsx` and `Settings.tsx` to `useSearchParams()`. Change the hardcoded `#accounts` and `#overview` links. Check that the login middleware protects each new path.
 - ⬜ [ ] **Mobile support.** Make each page responsive! Make tables scroll or stack on small screens. Make drawers full screen on phones. Test on iOS Safari and Android Chrome.
 - 🟡 [ ] **PWA.** The manifest and icons exist. Check install and the login cookie in the installed app. Show an offline message with no cached data. Do not cache `/api/` responses, because they contain bank data.
 
@@ -43,14 +99,9 @@ The icons come from a read of the code and the PRDs. No icon is a browser result
 
 Write each fault in the final bug bash list with a severity. Final bug bash section F has the browser checks.
 
-- ✅ [x] **Dependencies.** `npm audit` found 0 faults on 2026-12-01.
 - ⬜ [ ] Add `npm audit` to CI.
 - 🟡 [ ] **Secrets.** A `git grep` of the 50 newest commits found only the local dev database login `spend:spend`. Install `gitleaks`, and scan the full history. Rotate each secret that appears.
-- ✅ [x] **Auth.** The password compare and the cron compare use `timingSafeEqual`. The app signs the cookie with `SESSION_SECRET`, not the password. The cookie lasts 7 days. A forged cookie returns 401. Checked on a running build on 2026-12-01.
 - ⬜ [ ] **Sign-out.** Sign-out only clears the cookie in the browser. A stolen cookie works until it expires or `SESSION_SECRET` changes. Add a server-side revoke if this matters.
-- ✅ [x] **Fail closed.** With no `APP_PASSWORD`, each request returns 503 on every host, except when `NODE_ENV` is `development`. With a password but no `SESSION_SECRET` or `ROOT_SECRET`, each request returns 503. Checked with unit tests, and with a running build with no password.
-- ✅ [x] **Delete all data.** The route needs `{"confirm": "delete"}`. A request without it returns 422 and keeps the data. Checked on a running build on 2026-12-01.
-- ✅ [x] **CSV export.** A text cell that starts with `=`, `+`, `-`, `@`, tab, or carriage return gets a `'` prefix. Checked on a running build with a `=HYPERLINK(...)` payee.
 - ⬜ [ ] **Route access.** List each `/api/` route. Check that each route checks the login, except the login route and the webhook routes.
 - ⬜ [ ] **Plaid tokens.** Check where the access tokens are stored. Check that no token goes to the browser, to a log, or to an error message.
 - 🟡 [ ] **SQL.** `analytics.ts`, `api.ts`, `plaid.ts`, `csv.ts`, and `db.ts` use parameters for each user value. Column names come from enums, and ids come from `zod` integers. Open: read `rules.ts`, `suggest.ts`, `history.ts`, and `mock.ts`.
@@ -65,6 +116,10 @@ Write each fault in the final bug bash list with a severity. Final bug bash sect
 - ⬜ [ ] **Key owners.** Check that a team owns the Anthropic and Plaid keys, not one person. Ask in #sdo-team if a key belongs to a personal account.
 - ⬜ [ ] **Data at rest.** Check the Neon access rules, the backup access, and the PGlite file permissions.
 - ⬜ [ ] **Repeat.** Do these audits again before each release and after each change to auth, Plaid, or Ask.
+
+## Bugs
+
+- ⬜ [ ] **Analysis header and charts overflow.** The date range picker has a fixed width (`w-44` in `src/web/pages/Analysis.tsx`). A long label such as "Last 3 complete months (calendar)" goes past the picker and covers the `start → end` date text. At a narrow width, the "Spending by category" chart is cut off on the left: the card title, the category labels, and the left part of the bars do not show. Let the picker grow to fit its label, or wrap the header. Make the charts fit their card at each width.
 
 ## Features
 
@@ -136,9 +191,7 @@ Do this after all other work. Do each step in order. Write each fault in one lis
 ### F. Security
 
 - ⬜ [ ] Call each `/api/` route with no login cookie. Each route must return 401, except the login route and the webhook routes.
-- ✅ [x] Check the cookie flags: `HttpOnly`, `Secure`, `SameSite`. The login response sets `HttpOnly; Secure; SameSite=Lax; Max-Age=604800`.
 - ⬜ [ ] Send a webhook with a bad signature. The app must refuse it.
-- ✅ [x] Try wrong passwords. The 6th wrong password from one IP address returned 429. The cron route returned 401 for a wrong secret.
 - ⬜ [ ] Ask a question that tries to change the instructions or to write data. Check that Ask only reads.
 - ⬜ [ ] Search the logs, the browser bundle, and the network responses for tokens, passwords, and bank data. None must appear.
 - ⬜ [ ] Check that no secret is in the source and that each secret is in the Vercel environment.
