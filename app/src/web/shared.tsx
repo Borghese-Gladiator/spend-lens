@@ -21,6 +21,7 @@ interface AppCtx {
   openTxn: (id: number) => void;
   version: number;
   bump: () => void;
+  setCrumb: (name: string | null) => void;
 }
 
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
@@ -117,18 +118,18 @@ export function TransactionTable({
 
   const cell = (t: Txn, c: ColId) => {
     switch (c) {
-      case "date": return <TableCell key={c} className="text-muted-foreground">{t.date}</TableCell>;
+      case "date": return <TableCell key={c} className="text-subtle-foreground tabular-nums">{t.date}</TableCell>;
       case "merchant":
         return (
-          <TableCell key={c} className="font-sans text-sm font-medium">
+          <TableCell key={c} className="font-medium">
             {t.merchant}
             {t.is_pending && <Badge variant="outline" className="ml-1.5">pending</Badge>}
             {t.txn_type === "transfer" && <Badge variant="outline" className="ml-1.5">transfer</Badge>}
           </TableCell>
         );
       case "amount": return <TableCell key={c} className="text-right"><Amount v={t.amount} /></TableCell>;
-      case "category": return <TableCell key={c} className="font-sans text-sm">{t.category}</TableCell>;
-      case "account": return <TableCell key={c} className="font-sans text-sm text-muted-foreground">{t.account}</TableCell>;
+      case "category": return <TableCell key={c}>{t.category}</TableCell>;
+      case "account": return <TableCell key={c} className="text-muted-foreground">{t.account}</TableCell>;
       case "tags":
         return (
           <TableCell key={c}>
@@ -177,7 +178,7 @@ export function TransactionTable({
       </TableHeader>
       <TableBody>
         {items.map((t) => (
-          <TableRow key={t.id} data-state={selected?.has(t.id) ? "selected" : undefined} onClick={() => onRowClick?.(t)} className={cn("h-12", onRowClick && "cursor-pointer")}>
+          <TableRow key={t.id} data-state={selected?.has(t.id) ? "selected" : undefined} onClick={() => onRowClick?.(t)} className={cn(onRowClick && "cursor-pointer")}>
             {onToggle && (
               <TableCell onClick={(e) => e.stopPropagation()}>
                 <Checkbox aria-label={`Select ${t.merchant}`} checked={selected?.has(t.id) ?? false} onCheckedChange={() => onToggle(t.id)} />
@@ -263,17 +264,12 @@ export function useMeta() {
 export function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
     <section aria-labelledby={id} className="min-w-0 rounded-md bg-card text-card-foreground">
-      <h2 id={id} className="border-b px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
+      <h2 id={id} className="px-4 pt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h2>
       <div className="p-4">{children}</div>
     </section>
   );
 }
 
-export function PageHead({ title, children }: { title: string; children?: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-3xl font-bold">{title}</h1>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
-    </div>
-  );
+export function Toolbar({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>;
 }

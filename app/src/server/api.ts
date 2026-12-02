@@ -140,6 +140,22 @@ const AskRequest =z.object({ question: z.string().min(3).max(500) });
 const PublicTokenIn = z.object({ public_token: z.string(), institution: z.string().nullish() });
 const DeleteAllIn = z.object({ confirm: z.literal("delete") });
 
+const TagName = z.string().trim().min(1).max(100);
+const TagRenameIn = z.object({ from: TagName, to: TagName });
+const TagDeleteIn = z.object({ name: TagName });
+
+async function retag(db: Db, tag: string, expr: string, params: unknown[]): Promise<number> {
+  const ids = (await db.query<{ id: number }>("SELECT id FROM transactions WHERE ? = ANY(tags)", [tag])).map((r) => Number(r.id));
+  await tracked(db, ids, "manual", null, () =>
+    db.query(
+      `UPDATE transactions SET tags = ARRAY(SELECT DISTINCT x FROM unnest(${expr}) AS x ORDER BY x), updated_at = now()
+       WHERE id = ANY(?::bigint[])`,
+      [...params, ids],
+    ),
+  );
+  return ids.length;
+}
+
 const id = (s: string) => {
   const n = Number(s);
   if (!Number.isInteger(n)) throw new HttpError(404, "not found");
@@ -694,6 +710,30 @@ const ROUTES: [string, string, Handler][] = [
     async ({ db }, { body }) => {
       const b = MerchantRenameIn.parse(body);
       return renameMerchants(db, b.from, b.to);
+    },
+  ],
+  [
+    "GET",
+    "tags",
+    async ({ db }) =>
+      (await db.query<{ name: string; n: string }>(
+        "SELECT t AS name, COUNT(*) AS n FROM transactions, unnest(tags) AS t GROUP BY t ORDER BY n DESC, t",
+      )).map((r) => ({ name: r.name, count: Number(r.n) })),
+  ],
+  [
+    "POST",
+    "tags/rename",
+    async ({ db }, { body }) => {
+      const b = TagRenameIn.parse(body);
+      return { changed: await retag(db, b.from, "array_replace(tags, ?, ?)", [b.from, b.to]) };
+    },
+  ],
+  [
+    "POST",
+    "tags/delete",
+    async ({ db }, { body }) => {
+      const b = TagDeleteIn.parse(body);
+      return { changed: await retag(db, b.name, "array_remove(tags, ?)", [b.name]) };
     },
   ],
   ["POST", "rules", async ({ db }, { body }) => ({ id: await createRule(db, RuleIn.parse(body)) })],

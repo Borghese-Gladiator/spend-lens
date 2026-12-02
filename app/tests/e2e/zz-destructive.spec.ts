@@ -24,7 +24,7 @@ test.describe("destructive flows (file name sorts last so other files see the se
     test.skip(!process.env.E2E_DESTRUCTIVE || (viewport?.width ?? 1280) < 768, "it deletes seed data. Run it alone with E2E_DESTRUCTIVE=1 on the desktop project");
     await signIn(page);
     await restoreMockBank(page);
-    await page.goto("/#accounts");
+    await page.goto("/accounts");
     page.on("dialog", (d) => d.accept());
     await expect(page.getByRole("link", { name: /View transactions for Mock Bank Checking/ })).toBeVisible();
 

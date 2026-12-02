@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useState } from "react";
 
 import { Field } from "@/components/pick";
@@ -181,8 +182,8 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
         {saveError && <p className="text-sm text-destructive">{saveError}</p>}
       </div>
       <Button asChild size="sm" variant="outline" className="mt-3">
-        <a
-          href={`#settings?rule=${encodeURIComponent(JSON.stringify({
+        <Link
+          href={`/rules?rule=${encodeURIComponent(JSON.stringify({
             text: data.merchant ?? data.payee_raw ?? "",
             category: data.category_id == null ? null : String(data.category_id),
             type: data.type,
@@ -190,7 +191,7 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
           onClick={onClose}
         >
           Make a rule from this transaction
-        </a>
+        </Link>
       </Button>
 
       <h3 className={H3}>Split</h3>

@@ -1,69 +1,87 @@
-import { Menu, MessageSquare } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  ArrowLeftRight, ChartColumn, ChevronDown, CircleUser, Folder, Landmark, LayoutDashboard, ListChecks, Menu,
+  MessageSquare, PanelLeftClose, PanelLeftOpen, Plane, Settings as SettingsIcon, Store, Tags, Wrench,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 import { AskDrawer } from "./AskDrawer";
 import { api, type Drill } from "./api";
-import { Accounts } from "./pages/Accounts";
-import { Analysis } from "./pages/Analysis";
-import { Overview } from "./pages/Overview";
-import { Settings } from "./pages/Settings";
-import { Transactions } from "./pages/Transactions";
-import { Trips } from "./pages/Trips";
 import { Ctx, DrilldownDrawer, useMeta } from "./shared";
 import { TxnDetail } from "./TxnDetail";
 
-const PAGES = {
-  overview: { label: "Overview", el: Overview },
-  transactions: { label: "Transactions", el: Transactions },
-  analysis: { label: "Analysis", el: Analysis },
-  trips: { label: "Trips", el: Trips },
-  accounts: { label: "Accounts", el: Accounts },
-  settings: { label: "Settings", el: Settings },
-} as const;
-type PageId = keyof typeof PAGES;
+type Item = { href: string; label: string; icon: typeof Menu };
+const TOP: Item[] = [
+  { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+  { href: "/analysis", label: "Analysis", icon: ChartColumn },
+  { href: "/trips", label: "Trips", icon: Plane },
+];
+const SETUP: Item[] = [
+  { href: "/accounts", label: "Accounts", icon: Landmark },
+  { href: "/categories", label: "Categories", icon: Folder },
+  { href: "/tags", label: "Tags", icon: Tags },
+  { href: "/rules", label: "Rules", icon: ListChecks },
+  { href: "/merchants", label: "Merchants", icon: Store },
+];
+const SETTINGS: Item = { href: "/settings", label: "Settings", icon: SettingsIcon };
+const ALL = [...TOP, ...SETUP, SETTINGS];
+const NO_EMPTY_STATE = ["/accounts", "/settings", "/trips"];
 
-const pageFromHash = (): PageId => {
-  const id = location.hash.slice(1).split("?")[0] as PageId;
-  return id in PAGES ? id : "overview";
-};
+function useStored(key: string, initial: boolean) {
+  const [on, setOn] = useState(() => {
+    const v = localStorage.getItem(key);
+    return v === null ? initial : v === "1";
+  });
+  const set = (v: boolean) => {
+    setOn(v);
+    localStorage.setItem(key, v ? "1" : "0");
+  };
+  return [on, set] as const;
+}
 
 async function signOut() {
   await fetch("/api/logout", { method: "POST" });
   location.href = "/login";
 }
 
-export default function App() {
+function Logo() {
+  return (
+    <svg role="img" aria-label="Spend Lens logo" viewBox="0 0 24 24" className="size-5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M7 10.5a3 3 0 0 1 3-3" />
+      <path d="m15 15 5.5 5.5" />
+    </svg>
+  );
+}
+
+export default function Shell({ children }: { children: ReactNode }) {
+  const path = usePathname();
   const { meta, reloadMeta } = useMeta();
   const txnCount = meta?.accounts.reduce((n, a) => n + a.txn_count, 0);
-  const [page, setPage] = useState<PageId>(pageFromHash);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [txnId, setTxnId] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
   const [opened, setOpened] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [crumb, setCrumb] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useStored("sidebar-collapsed", false);
+  const [setupOpen, setSetupOpen] = useStored("sidebar-setup-open", true);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const closeDrill = useCallback(() => setDrill(null), []);
   const [broken, setBroken] = useState<string[]>([]);
 
   useEffect(() => {
-    const on = () => {
-      const next = pageFromHash();
-      setPage((prev) => {
-        if (prev !== next) {
-          setDrill(null);
-          setTxnId(null);
-        }
-        return next;
-      });
-    };
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
-  }, []);
+    setDrill(null);
+    setTxnId(null);
+    setOpened(false);
+  }, [path]);
   useEffect(() => {
     if (version) reloadMeta();
   }, [version, reloadMeta]);
@@ -71,82 +89,137 @@ export default function App() {
     api<{ institution: string | null; status: string }[]>("/plaid/items")
       .then((rows) => setBroken(rows.filter((r) => r.status !== "ok").map((r) => r.institution ?? "Bank")))
       .catch(() => setBroken([]));
-  }, [version, page]);
+  }, [version, path]);
 
-  const Page = PAGES[page].el;
-  const empty = meta && meta.accounts.length === 0 && page !== "accounts" && page !== "settings" && page !== "trips";
+  const isActive = (href: string) => path === href || (href !== "/" && path.startsWith(`${href}/`));
+  const current = ALL.find((i) => isActive(i.href));
+  const empty = meta && meta.accounts.length === 0 && !NO_EMPTY_STATE.some((p) => path.startsWith(p));
+  const narrow = collapsed && !opened;
 
-  const links = (Object.keys(PAGES) as PageId[]).map((id) => (
-    <a
-      key={id}
-      href={`#${id}`}
-      aria-current={page === id ? "page" : undefined}
-      onClick={() => setOpened(false)}
+  const link = (i: Item, nested = false) => (
+    <Link
+      key={i.href}
+      href={i.href}
+      title={narrow ? i.label : undefined}
+      aria-label={narrow ? i.label : undefined}
+      aria-current={isActive(i.href) ? "page" : undefined}
       className={cn(
-        "flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground",
-        page === id && "bg-accent text-primary hover:text-primary",
+        "relative flex h-8 items-center gap-2 rounded-md px-2 text-muted-foreground hover:bg-accent hover:text-foreground",
+        nested && !narrow && "pl-7",
+        isActive(i.href) && "bg-accent font-medium text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
       )}
     >
-      {PAGES[id].label}
-      {id === "transactions" && txnCount ? (
-        <Badge variant="secondary" aria-hidden="true">{txnCount.toLocaleString()}</Badge>
-      ) : id === "accounts" && broken.length > 0 ? (
+      <i.icon className="size-4 shrink-0" aria-hidden="true" />
+      {!narrow && <span className="flex-1 truncate">{i.label}</span>}
+      {!narrow && i.href === "/transactions" && txnCount ? (
+        <span aria-hidden="true" className="text-xs text-subtle-foreground tabular-nums">{txnCount.toLocaleString()}</span>
+      ) : i.href === "/accounts" && broken.length > 0 ? (
         <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
       ) : null}
-    </a>
-  ));
+    </Link>
+  );
 
   return (
-    <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump }}>
-      <div className="min-h-screen md:pl-56">
-        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b bg-header px-4">
-          <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Toggle navigation" onClick={() => setOpened(!opened)}>
-            <Menu />
-          </Button>
-          <span className="font-semibold md:hidden">{PAGES[page].label}</span>
-          {meta?.ask_configured && (
-            <Button variant="outline" size="sm" className="ml-auto" onClick={() => setAsking(true)}>
-              <MessageSquare /> Ask
-            </Button>
-          )}
-        </header>
+    <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump, setCrumb }}>
+      <div className={cn("min-h-screen bg-header", collapsed ? "md:pl-14" : "md:pl-56")}>
         <aside
           className={cn(
-            "fixed bottom-0 left-0 z-20 w-full flex-col gap-1 bg-header p-2 md:inset-y-0 md:z-40 md:flex md:w-56 md:border-r",
-            opened ? "top-12 flex" : "hidden",
+            "fixed bottom-0 left-0 z-40 w-full flex-col gap-1 bg-header p-2 md:top-0 md:flex",
+            collapsed ? "md:w-14" : "md:w-56",
+            opened ? "top-10 flex" : "hidden",
           )}
         >
-          <a href="#overview" className="flex items-center gap-2 px-2 pb-3">
-            <Badge aria-hidden="true">SL</Badge>
-            <span className="font-bold">Spend Lens</span>
-          </a>
-          <nav aria-label="Main" className="flex flex-col gap-1">{links}</nav>
-          <Button variant="ghost" size="sm" className="mt-auto justify-start" onClick={signOut}>Sign out</Button>
+          <Link href="/" className="flex h-8 items-center gap-2 px-2 mb-2" aria-label="Spend Lens home">
+            <Logo />
+            {!narrow && <span className="font-semibold">Spend Lens</span>}
+          </Link>
+          <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
+            {TOP.map((i) => link(i))}
+            <button
+              type="button"
+              aria-expanded={setupOpen}
+              title={narrow ? "Setup" : undefined}
+              onClick={() => setSetupOpen(!setupOpen)}
+              className="mt-3 flex h-8 items-center gap-2 rounded-md px-2 text-xs font-medium text-subtle-foreground hover:text-foreground"
+            >
+              <Wrench className="size-4 shrink-0" aria-hidden="true" />
+              {!narrow && <span className="flex-1 text-left">Setup</span>}
+              {!narrow && <ChevronDown className={cn("size-3.5 transition-transform", !setupOpen && "-rotate-90")} aria-hidden="true" />}
+              {narrow && <span className="sr-only">Setup</span>}
+            </button>
+            {setupOpen && SETUP.map((i) => link(i, true))}
+            <div className="mt-auto pt-3">{link(SETTINGS)}</div>
+          </nav>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="hidden justify-start gap-2 px-2 text-muted-foreground md:flex"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            {!collapsed && "Collapse"}
+          </Button>
         </aside>
-        <main>
-          {broken.length > 0 && page !== "accounts" && (
-            <Alert variant="destructive" role="alert" className="rounded-none border-x-0">
-              <AlertTitle>A bank connection needs attention</AlertTitle>
-              <AlertDescription>
-                <div className="flex flex-wrap items-center gap-3">
-                  <p>{broken.join(", ")} needs a new sign-in. New transactions are not syncing.</p>
-                  <Button asChild size="xs" variant="destructive"><a href="#accounts">Open Accounts</a></Button>
-                </div>
-              </AlertDescription>
-            </Alert>
-          )}
-          {empty ? (
-            <div className="mx-auto max-w-screen-xl px-4 py-6">
-              <div className="rounded-xl border p-8 text-center">
-                <h2 className="mb-2 text-lg font-semibold">No data yet</h2>
-                <p className="mb-4 text-muted-foreground">Connect a bank or import a CSV file on the Accounts page.</p>
-                <Button asChild><a href="#accounts">Go to Accounts</a></Button>
-              </div>
+        <div className="flex min-h-screen flex-col">
+          <header className="sticky top-0 z-30 flex h-10 items-center gap-2 bg-header pl-4 pr-4 md:pl-2">
+            <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Toggle navigation" onClick={() => setOpened(!opened)}>
+              <Menu />
+            </Button>
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+              {SETUP.includes(current!) && <span className="text-subtle-foreground">Setup ›</span>}
+              {current?.href === "/trips" && crumb ? (
+                <>
+                  <Link href="/trips" className="text-muted-foreground hover:text-foreground">Trips</Link>
+                  <span className="text-subtle-foreground">›</span>
+                  <span className="truncate font-medium" aria-current="page">{crumb}</span>
+                </>
+              ) : (
+                <span className="font-medium">{current?.label}</span>
+              )}
+            </nav>
+            <div className="ml-auto flex items-center gap-2">
+              {meta?.ask_configured && (
+                <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
+                  <MessageSquare /> Ask
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Account"><CircleUser /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={signOut}>Sign out</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
-          ) : (
-            <Page key={page} />
-          )}
-        </main>
+          </header>
+          <main className="mb-2 mr-2 min-w-0 flex-1 overflow-hidden rounded-lg bg-background max-md:ml-2">
+            {broken.length > 0 && path !== "/accounts" && (
+              <Alert variant="destructive" role="alert" className="rounded-none border-x-0 border-t-0">
+                <AlertTitle>A bank connection needs attention</AlertTitle>
+                <AlertDescription>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p>{broken.join(", ")} needs a new sign-in. New transactions are not syncing.</p>
+                    <Button asChild size="xs" variant="destructive"><Link href="/accounts">Open Accounts</Link></Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+            {empty ? (
+              <div className="mx-auto max-w-screen-xl px-4 py-6">
+                <div className="rounded-lg bg-card p-8 text-center">
+                  <h2 className="mb-2 text-base font-semibold">No data yet</h2>
+                  <p className="mb-4 text-muted-foreground">Connect a bank or import a CSV file on the Accounts page.</p>
+                  <Button asChild><Link href="/accounts">Go to Accounts</Link></Button>
+                </div>
+              </div>
+            ) : (
+              children
+            )}
+          </main>
+        </div>
       </div>
       {asking && <AskDrawer onClose={() => setAsking(false)} />}
       {drill && !txnId && <DrilldownDrawer drill={drill} onClose={closeDrill} />}

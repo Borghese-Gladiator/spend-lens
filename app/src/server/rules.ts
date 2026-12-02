@@ -131,11 +131,12 @@ export const undoExecution = (db: Db, execId: number) =>
     return { restored: rows.length };
   });
 
-export async function listMerchants(db: Db): Promise<{ merchant: string; count: number }[]> {
-  const rows = await db.query<{ merchant: string; n: string }>(
-    "SELECT merchant, COUNT(*) AS n FROM reportable GROUP BY merchant ORDER BY n DESC, merchant",
+export async function listMerchants(db: Db): Promise<{ merchant: string; count: number; first: string; last: string }[]> {
+  const rows = await db.query<{ merchant: string; n: string; first: string; last: string }>(
+    `SELECT merchant, COUNT(*) AS n, MIN(date)::text AS first, MAX(date)::text AS last
+     FROM reportable GROUP BY merchant ORDER BY n DESC, merchant`,
   );
-  return rows.map((r) => ({ merchant: r.merchant, count: Number(r.n) }));
+  return rows.map((r) => ({ merchant: r.merchant, count: Number(r.n), first: r.first, last: r.last }));
 }
 
 export const MerchantRenameIn = z.object({

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Field } from "@/components/pick";
@@ -12,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { api, runQuery, type AnalyticsQuery, type Txn } from "../api";
 import { money2 } from "../format";
-import { Amount, LoadState, useAsync } from "../shared";
+import { Amount, LoadState, useApp, useAsync } from "../shared";
 
 interface Trip {
   id: number;
@@ -91,7 +93,7 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
   );
 }
 
-function TripPage({ trip, onBack }: { trip: Trip; onBack: () => void }) {
+function TripPage({ trip }: { trip: Trip }) {
   const [reviewing, setReviewing] = useState(false);
   const [version, setVersion] = useState(0);
   const [rejected, setRejected] = useState<Set<number>>(new Set());
@@ -124,9 +126,7 @@ function TripPage({ trip, onBack }: { trip: Trip; onBack: () => void }) {
 
   return (
     <div className="mx-auto max-w-screen-xl px-4 py-6">
-      <Button variant="link" className="mb-2 h-auto p-0" onClick={onBack}>Back to trips</Button>
-      <h1 className="text-2xl font-semibold">{trip.name}</h1>
-      <p className="mb-4 text-muted-foreground">{day(trip.start_date)} – {day(trip.end_date)}</p>
+      <p className="mb-4 text-subtle-foreground tabular-nums">{day(trip.start_date)} – {day(trip.end_date)}</p>
       <Summary trip={trip} version={version} />
       {(linked.data ?? []).length > 0 && (
         <Table className="mb-4" aria-label="Trip transactions">
@@ -180,7 +180,6 @@ export function Trips() {
   const trips = useAsync(() => api<Trip[]>("/trips"), [version]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<Trip | null>(null);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -202,11 +201,9 @@ export function Trips() {
   };
 
   const list = trips.data ?? [];
-  if (open) return <TripPage trip={open} onBack={() => setOpen(null)} />;
   return (
     <div className="mx-auto max-w-screen-xl px-4 py-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Trips</h1>
+      <div className="mb-4 flex items-center justify-end">
         <Button onClick={() => setDraft({ name: "", start_date: "", end_date: "" })}>New trip</Button>
       </div>
       <LoadState loading={trips.loading && !trips.data} error={trips.error} empty={!trips.loading && !trips.error && list.length === 0} emptyText="No trips yet" />
@@ -223,9 +220,9 @@ export function Trips() {
           <TableBody>
             {list.map((t) => (
               <TableRow key={t.id}>
-                <TableCell><Button variant="link" className="h-auto p-0" onClick={() => setOpen(t)}>{t.name}</Button></TableCell>
-                <TableCell>{day(t.start_date)}</TableCell>
-                <TableCell>{day(t.end_date)}</TableCell>
+                <TableCell><Link className="font-medium underline-offset-4 hover:underline" href={`/trips/${t.id}`}>{t.name}</Link></TableCell>
+                <TableCell className="text-subtle-foreground tabular-nums">{day(t.start_date)}</TableCell>
+                <TableCell className="text-subtle-foreground tabular-nums">{day(t.end_date)}</TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
                     <Button
@@ -277,4 +274,17 @@ export function Trips() {
       </Dialog>
     </div>
   );
+}
+
+export function TripDetail() {
+  const { id } = useParams<{ id: string }>();
+  const { setCrumb } = useApp();
+  const trips = useAsync(() => api<Trip[]>("/trips"), [id]);
+  const trip = trips.data?.find((t) => String(t.id) === id);
+  useEffect(() => {
+    setCrumb(trip?.name ?? null);
+    return () => setCrumb(null);
+  }, [trip?.name, setCrumb]);
+  if (!trip) return <LoadState loading={trips.loading} error={trips.error} empty={!!trips.data} emptyText="Trip not found." />;
+  return <TripPage trip={trip} />;
 }

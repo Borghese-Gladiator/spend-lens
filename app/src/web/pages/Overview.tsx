@@ -6,7 +6,7 @@ import { runQuery } from "../api";
 import { Chart } from "../Chart";
 import type { Preset } from "../format";
 import { iso, money, PRESETS, presetRange } from "../format";
-import { LoadState, NUM, PageHead, Section, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, Toolbar, useApp, useAsync } from "../shared";
 
 export function Overview() {
   const { openDrill, version, meta } = useApp();
@@ -28,15 +28,15 @@ export function Overview() {
 
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
-      <PageHead title="Overview">
+      <Toolbar>
         <Pick
           aria-label="Date range"
-          className="w-44"
+          className="w-52"
           data={PRESETS.filter((p) => p.id !== "custom").map((p) => ({ value: p.id, label: p.label }))}
           value={preset}
           onChange={(v) => v && setPreset(v as Preset)}
         />
-      </PageHead>
+      </Toolbar>
       <LoadState loading={loading && !data} error={error} empty={data?.rows.length === 0} emptyText="No spending in this period." />
       {data && data.rows.length > 0 && (
         <Section title={`Spending by category · ${money(total)}`}>
@@ -48,7 +48,7 @@ export function Overview() {
             height={Math.max(260, data.rows.length * 28)}
             onPick={(v) => openDrill({ title: `Spending · ${v.category}`, query, values: v })}
           />
-          <p className={`mt-2 text-right text-xs text-muted-foreground ${NUM}`}>{start} → {end}</p>
+          <p className={`mt-2 text-right text-xs text-subtle-foreground ${NUM}`}>{start} → {end}</p>
         </Section>
       )}
     </div>

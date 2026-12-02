@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { api, type Account } from "../api";
 import { ago, money2 } from "../format";
-import { LoadState, NUM, PageHead, Section, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, Toolbar, useApp, useAsync } from "../shared";
 
 interface PlaidItem {
   id: number;
@@ -184,7 +185,7 @@ export function Accounts() {
 
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
-      <PageHead title="Accounts">
+      <Toolbar>
         {meta?.plaid_live ? (
           <Button onClick={connect} disabled={busy}>Connect a bank ({meta.plaid_env})</Button>
         ) : (
@@ -192,7 +193,7 @@ export function Accounts() {
         )}
         {(items.data?.length ?? 0) > 0 && <Button variant="outline" onClick={syncAll} disabled={busy}>Sync all</Button>}
         <Button variant={meta?.plaid_live ? "outline" : "default"} onClick={connectMock} disabled={busy}>Add mock bank</Button>
-      </PageHead>
+      </Toolbar>
       {msg && <Alert variant={msg.error ? "destructive" : "default"} role="status">{msg.text}</Alert>}
 
       {broken.length > 0 && (
@@ -241,7 +242,7 @@ export function Accounts() {
                   {g.accounts.map((a) => (
                     <TableRow key={a.id}>
                       <TableCell>
-                        <a className="text-primary hover:underline" href={`#transactions?account=${a.id}`} aria-label={`View transactions for ${a.name}`}>{a.name}</a>
+                        <Link className="font-medium underline-offset-4 hover:underline" href={`/transactions?account=${a.id}`} aria-label={`View transactions for ${a.name}`}>{a.name}</Link>
                       </TableCell>
                       <TableCell><Badge variant="secondary" className={TYPE_CLASS[a.type]}>{a.type}</Badge></TableCell>
                       <TableCell className={cn("text-right", NUM)}>{a.txn_count} txns</TableCell>

@@ -1,4 +1,5 @@
 import { MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { DateRange, Field, Pick } from "@/components/pick";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
 import type { Filters, Txn } from "../api";
 import { api } from "../api";
 import { money2 } from "../format";
-import { LoadState, NUM, PageHead, Section, TransactionTable, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, TransactionTable, useApp, useAsync } from "../shared";
 
 const PAGE = 100;
 const NO_FLAGS = { uncategorized: false, unreviewed: false, pending: false };
@@ -28,8 +29,9 @@ const CHIPS = [
 
 export function Transactions() {
   const { meta, openTxn, version, bump } = useApp();
+  const params = useSearchParams();
   const [filters, setFilters] = useState<Filters>(() => {
-    const account = /[?&]account=(\d+)/.exec(location.hash)?.[1];
+    const account = params.get("account");
     return { ...BASE_FILTERS, ...(account ? { account_ids: [Number(account)] } : {}) };
   });
   const [flags, setFlags] = useState(NO_FLAGS);
@@ -100,7 +102,6 @@ export function Transactions() {
 
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
-      <PageHead title="Transactions" />
       {adding && <AddTxn onDone={() => { setAdding(false); bump(); }} />}
       {dupes && <Duplicates />}
       <div className="flex flex-wrap items-center gap-2">
