@@ -54,15 +54,32 @@ Vercel makes the empty tables only. It does not add data. To fill the Neon datab
 
 1. In Vercel, open **Storage**, then open the Neon database.
 2. Copy the `DATABASE_URL` value. Use the direct connection, not the `-pooler` one.
-3. In the `app` folder, run this command with your value:
+3. In the `app` folder, set the variable for one command and run the seed.
 
-```bash
-DATABASE_URL='postgres://...' npm run seed
-```
+   macOS, Linux, or Git Bash:
 
-The variable applies to this one command. It does not change `.env`, so `npm run dev` stays on PGlite.
+   ```bash
+   DATABASE_URL='postgres://...' npm run seed
+   ```
 
-The script skips a database that already has transactions. It prints `database already has transactions, seed skipped`. To seed again, delete the rows first.
+   Windows PowerShell:
+
+   ```powershell
+   $env:DATABASE_URL = 'postgres://...'; npm run seed; Remove-Item Env:DATABASE_URL
+   ```
+
+4. Check the output. It must be one of these:
+   - `seeded 1285 transactions` (the number can differ). The seed worked.
+   - `database already has transactions, seed skipped`. The database already had data, and nothing changed.
+5. Open the deployed site, sign in, and check that the Overview shows 2 years of transactions.
+
+`npm run seed` does **not** read `.env`. It uses only the variable in your shell, and with no `DATABASE_URL` it seeds the local PGlite folder instead of Neon. So if the output appears but the Vercel site is empty, the variable was not set in that shell. `npm run setup` does read `.env`, so it seeds whichever database `.env` names.
+
+The variable applies to this one command. It does not change `.env`, so `npm run dev` stays on PGlite. Never paste the connection string into a commit, an issue, or a chat.
+
+The seed is not atomic. If it fails part way (for example, with a deadlock while the deployed app uses the same database), it can leave empty `Demo Checking` and `Demo Visa` accounts. Run it again, then delete the empty duplicates on the Accounts page.
+
+Changed environment variables apply only to new deployments. After you set `APP_PASSWORD` or `ROOT_SECRET` in Vercel, redeploy. Seeding is a separate, one-time step. A deployment never runs it.
 
 Do not seed a database that you plan to connect to a real bank. The fake rows stay mixed with the real rows. Use a new database for real data.
 
