@@ -1,4 +1,4 @@
-import { MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -14,8 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 
 import type { Filters, Txn } from "../api";
-import { api } from "../api";
-import { money2 } from "../format";
+import { api, runQuery } from "../api";
+import { dimValue, iso, money, money2 } from "../format";
 import { LoadState, NUM, Section, TransactionTable, useApp, useAsync } from "../shared";
 
 const PAGE = 100;
@@ -42,6 +42,7 @@ export function Transactions() {
   const [dupes, setDupes] = useState(false);
   const [bulkCat, setBulkCat] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [month, setMonth] = useState("");
 
   const page = cursors.length;
   const body = { filters, ...flags, ...sort, cursor: cursors[page - 1] ?? null, limit: PAGE };
@@ -60,6 +61,12 @@ export function Transactions() {
     setCursors([]);
     setFilters(BASE_FILTERS);
     setFlags(NO_FLAGS);
+    setMonth("");
+  };
+  const pickMonth = (m: string) => {
+    setMonth(m);
+    const [y, mo] = m.split("-").map(Number);
+    setF(m ? { start: `${m}-01`, end: iso(new Date(y, mo, 0)) } : { start: null, end: null });
   };
 
   const setF = (p: Partial<Filters>) => {
@@ -98,14 +105,25 @@ export function Transactions() {
     setSort((cur) => (cur.sort === column ? { sort: column, desc: !cur.desc } : { sort: column, desc: column === "date" }));
   };
   const toggleAll = (on: boolean) => setSelected(on ? new Set(data?.items.map((t) => t.id)) : new Set());
+  const nameOf = (list: { id: number; name: string }[] | undefined, id: number | undefined) => list?.find((x) => x.id === id)?.name ?? String(id);
+  const chips: { key: string; label: string; clear: () => void }[] = [
+    ...(filters.account_ids?.length ? [{ key: "account", label: `Account: ${nameOf(meta?.accounts, filters.account_ids[0])}`, clear: () => setF({ account_ids: [] }) }] : []),
+    ...(filters.category_ids?.length ? [{ key: "category", label: `Category: ${nameOf(meta?.categories, filters.category_ids[0])}`, clear: () => setF({ category_ids: [] }) }] : []),
+    ...(filters.types?.length ? [{ key: "type", label: `Type: ${filters.types[0]}`, clear: () => setF({ types: [] }) }] : []),
+    ...((filters.start || filters.end) && !month ? [{ key: "date", label: `Date: ${filters.start ?? "…"} → ${filters.end ?? "…"}`, clear: () => setF({ start: null, end: null }) }] : []),
+    ...CHIPS.filter(([k]) => flags[k]).map(([k, label]) => ({ key: k, label, clear: () => { setCursors([]); setFlags({ ...flags, [k]: false }); } })),
+  ];
+  const summaryMonth = month || meta?.date_bounds.end?.slice(0, 7) || "";
   const activeFilters = Number(Boolean(filters.start || filters.end)) + Number(Boolean(filters.account_ids?.length)) + Number(Boolean(filters.category_ids?.length)) + Number(Boolean(filters.types?.length)) + Object.values(flags).filter(Boolean).length;
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4">
+    <div className="grid grid-cols-1 gap-4 p-4 pb-20 xl:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-3">
       {adding && <AddTxn onDone={() => { setAdding(false); bump(); }} />}
       {dupes && <Duplicates />}
-      <div className="flex flex-wrap items-center gap-2">
+      <div role="toolbar" aria-label="Transaction filters" className="flex flex-wrap items-center gap-2">
         <Input placeholder="Search" aria-label="Search" className="w-full sm:w-64" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
+        <Input type="month" aria-label="Month" className="w-40" value={month} onChange={(e) => pickMonth(e.target.value)} />
         <Button variant="outline" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
           <SlidersHorizontal /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
         </Button>
@@ -121,10 +139,22 @@ export function Transactions() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {chips.length > 0 && (
+        <ul aria-label="Active filters" className="flex flex-wrap gap-1.5">
+          {chips.map((c) => (
+            <li key={c.key} className="inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-xs">
+              {c.label}
+              <button type="button" aria-label={`Remove ${c.label}`} className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={c.clear}>
+                <X className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {showFilters && (
         <div className="grid gap-3 rounded-md bg-card p-4">
           <div className="flex flex-wrap items-end gap-2">
-            <DateRange label="Date range" start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => setF({ start: s, end: e })} />
+            <DateRange label="Date range" start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => { setMonth(""); setF({ start: s, end: e }); }} />
             <Pick aria-label="Account" placeholder="All accounts" clearable className="w-44" data={accountData} value={filters.account_ids?.[0] != null ? String(filters.account_ids[0]) : null} onChange={(v) => setF({ account_ids: v ? [Number(v)] : [] })} />
             <Pick aria-label="Category" placeholder="All categories" clearable className="w-44" data={categoryData} value={filters.category_ids?.[0] != null ? String(filters.category_ids[0]) : null} onChange={(v) => setF({ category_ids: v ? [Number(v)] : [] })} />
             <Pick
@@ -159,7 +189,7 @@ export function Transactions() {
         </div>
       )}
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md bg-card p-3">
+        <div role="toolbar" aria-label="Bulk actions" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border bg-popover p-2 pl-4 text-popover-foreground shadow-lg">
           <span className="font-semibold">{selected.size} selected</span>
           <Pick aria-label="Set category" placeholder="Set category…" className="w-48" data={categoryData} value={bulkCat} onChange={setBulkCat} />
           <Button size="sm" disabled={!bulkCat} onClick={() => bulk({ category_id: Number(bulkCat) })}>Apply</Button>
@@ -183,7 +213,44 @@ export function Transactions() {
           </div>
         </div>
       )}
+      </div>
+      {summaryMonth && <MonthSummary month={summaryMonth} />}
     </div>
+  );
+}
+
+function MonthSummary({ month }: { month: string }) {
+  const { version } = useApp();
+  const [y, m] = month.split("-").map(Number);
+  const filters = { start: `${month}-01`, end: iso(new Date(y, m, 0)) };
+  const { data, error, loading } = useAsync(
+    () => runQuery({ measure: "spending", metric: "total", dimensions: ["category"], filters, compare: "none" }),
+    [month, version],
+  );
+  const total = data?.rows.reduce((n, r) => n + (r.value ?? 0), 0) ?? 0;
+  return (
+    <aside aria-labelledby="month-summary-title" className="hidden min-w-0 self-start rounded-md bg-card xl:block">
+      <h2 id="month-summary-title" className="px-4 pt-3 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+        Month summary · {dimValue("month", filters.start)}
+      </h2>
+      <div className="p-4">
+        <LoadState loading={loading && !data} error={error} empty={data?.rows.length === 0} emptyText="No spending in this month." />
+        {data && data.rows.length > 0 && (
+          <ul aria-label="Spend by category" className="grid gap-1 text-sm">
+            {data.rows.map((r) => (
+              <li key={r.d0} className="flex justify-between gap-2">
+                <span className="truncate" title={r.d0}>{r.d0}</span>
+                <span className={NUM}>{money(r.value)}</span>
+              </li>
+            ))}
+            <li className="mt-1 flex justify-between gap-2 border-t pt-1 font-medium">
+              <span>Total</span>
+              <span className={NUM}>{money(total)}</span>
+            </li>
+          </ul>
+        )}
+      </div>
+    </aside>
   );
 }
 
