@@ -1,3 +1,4 @@
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { DateRange, Pick } from "@/components/pick";
@@ -22,6 +23,7 @@ const base = (measure: Measure, start: string, end: string, extra: Partial<Analy
 
 export function Analysis() {
   const { openDrill, version, meta } = useApp();
+  const router = useRouter();
   const [preset, setPreset] = useState<Preset>("last_month");
   const [custom, setCustom] = useState<[string | null, string | null]>([null, null]);
   const range = preset === "custom" ? { start: custom[0], end: custom[1] } : presetRange(preset);
@@ -44,7 +46,7 @@ export function Analysis() {
       <Toolbar>
         <Pick
           aria-label="Date range"
-          className="w-52"
+          className="w-auto max-w-full"
           data={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
           value={preset}
           onChange={(v) => v && setPreset(v as Preset)}
@@ -57,6 +59,15 @@ export function Analysis() {
       <LoadState loading={loading && !data} error={error} empty={meta?.date_bounds.start == null} />
       {data && (
         <>
+          <div className="flex flex-wrap gap-4">
+            {([["Current period", data.change.totals?.current, `${start} → ${end}`], ["Previous period", data.change.totals?.previous, data.change.compare_range && `${data.change.compare_range.start} → ${data.change.compare_range.end}`]] as const).map(([label, value, dates]) => (
+              <div key={label} aria-label={label} className="min-w-0 rounded-md bg-card p-4">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+                <p className={cn("text-3xl font-semibold", NUM)}>{money(Number(value ?? 0))}</p>
+                <p className={cn("text-xs text-subtle-foreground", NUM)}>{dates}</p>
+              </div>
+            ))}
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <Section title="Spending, last 12 months">
               <Chart
@@ -75,8 +86,11 @@ export function Analysis() {
                 dimensions={["category"]}
                 metric="total"
                 kind="bar"
-                height={260}
-                onPick={(v) => openDrill({ title: `Spending · ${v.category}`, query: base("spending", start, end, { compare: "none", dimensions: ["category"] }), values: v })}
+                height={Math.max(260, data.cats.rows.length * 28)}
+                onPick={(v) => {
+                  const cat = meta?.categories.find((c) => c.name === v.category);
+                  router.push(`/transactions?${new URLSearchParams({ ...(cat ? { category: String(cat.id) } : {}), start, end })}`);
+                }}
               />
             </Section>
             <Section title="What changed vs the previous period">

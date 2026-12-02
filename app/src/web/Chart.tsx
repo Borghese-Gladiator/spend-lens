@@ -158,7 +158,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
       const cat = {
         type: "category" as const,
         data: shown.map((r) => r.d0 ?? ""),
-        axisLabel: { color: t.ink2, formatter: (v: string) => dimValue(dim0, v), width: 120, overflow: "truncate" as const },
+        axisLabel: { color: t.ink2, formatter: (v: string) => dimValue(dim0, v), width: 120, overflow: "break" as const },
         axisLine: { lineStyle: { color: t.axis } },
         axisTick: { show: false },
       };

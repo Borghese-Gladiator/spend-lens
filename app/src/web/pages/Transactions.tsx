@@ -32,7 +32,14 @@ export function Transactions() {
   const params = useSearchParams();
   const [filters, setFilters] = useState<Filters>(() => {
     const account = params.get("account");
-    return { ...BASE_FILTERS, ...(account ? { account_ids: [Number(account)] } : {}) };
+    const category = params.get("category");
+    return {
+      ...BASE_FILTERS,
+      ...(account ? { account_ids: [Number(account)] } : {}),
+      ...(category ? { category_ids: [Number(category)] } : {}),
+      ...(params.get("start") ? { start: params.get("start") } : {}),
+      ...(params.get("end") ? { end: params.get("end") } : {}),
+    };
   });
   const [flags, setFlags] = useState(NO_FLAGS);
   const [sort, setSort] = useState<{ sort: string; desc: boolean }>({ sort: "date", desc: true });
@@ -41,7 +48,7 @@ export function Transactions() {
   const [adding, setAdding] = useState(false);
   const [dupes, setDupes] = useState(false);
   const [bulkCat, setBulkCat] = useState<string | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(() => params.has("category") || params.has("start"));
 
   const page = cursors.length;
   const body = { filters, ...flags, ...sort, cursor: cursors[page - 1] ?? null, limit: PAGE };

@@ -14,7 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { api, runQuery, type AnalyticsQuery, type Txn } from "../api";
 import { money2 } from "../format";
-import { Amount, LoadState, useApp, useAsync } from "../shared";
+import { Chart } from "../Chart";
+import { Amount, LoadState, NUM, Section, useApp, useAsync } from "../shared";
 
 interface Trip {
   id: number;
@@ -22,6 +23,7 @@ interface Trip {
   start_date: string | null;
   end_date: string | null;
   link_count: number;
+  total: number;
 }
 interface Draft {
   id?: number;
@@ -31,6 +33,8 @@ interface Draft {
 }
 
 const day = (d: string | null) => (d ? d.slice(0, 10) : "");
+const tripDays = (t: Trip) =>
+  t.start_date ? Math.max(1, Math.round((Date.parse(day(t.end_date ?? t.start_date)) - Date.parse(day(t.start_date))) / 86_400_000) + 1) : null;
 
 const tripQuery = (id: number, over: Partial<AnalyticsQuery>): AnalyticsQuery => ({
   measure: "spending",
@@ -55,9 +59,7 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
   const [totalRes, countRes, cats] = sum.data;
   const total = Number(totalRes.rows[0]?.value ?? 0);
   const count = Number(countRes.rows[0]?.value ?? 0);
-  const days = trip.start_date
-    ? Math.max(1, Math.round((Date.parse(day(trip.end_date ?? trip.start_date)) - Date.parse(day(trip.start_date))) / 86_400_000) + 1)
-    : 1;
+  const days = tripDays(trip) ?? 1;
   const cards: [string, string][] = [
     ["Total", money2(total)],
     ["Per day", money2(total / days)],
@@ -73,22 +75,11 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
           </Card>
         ))}
       </div>
-      <Table aria-label="By category">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Category</TableHead>
-            <TableHead>Total</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {cats.rows.map((r) => (
-            <TableRow key={String(r.d0)}>
-              <TableCell>{String(r.d0 ?? "Uncategorized")}</TableCell>
-              <TableCell>{money2(Number(r.value))}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      {cats.rows.length > 0 && (
+        <Section title="By category">
+          <Chart rows={cats.rows} dimensions={["category"]} metric="total" kind="bar" height={Math.max(200, cats.rows.length * 28)} />
+        </Section>
+      )}
     </div>
   );
 }
@@ -214,6 +205,9 @@ export function Trips() {
               <TableHead>Name</TableHead>
               <TableHead>Start</TableHead>
               <TableHead>End</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead className="text-right">Days</TableHead>
+              <TableHead className="text-right">Transactions</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
@@ -223,6 +217,9 @@ export function Trips() {
                 <TableCell><Link className="font-medium underline-offset-4 hover:underline" href={`/trips/${t.id}`}>{t.name}</Link></TableCell>
                 <TableCell className="text-subtle-foreground tabular-nums">{day(t.start_date)}</TableCell>
                 <TableCell className="text-subtle-foreground tabular-nums">{day(t.end_date)}</TableCell>
+                <TableCell className={`text-right ${NUM}`}>{money2(Number(t.total))}</TableCell>
+                <TableCell className={`text-right ${NUM}`}>{tripDays(t) == null ? "—" : `${tripDays(t)} ${tripDays(t) === 1 ? "day" : "days"}`}</TableCell>
+                <TableCell className={`text-right ${NUM}`}>{Number(t.link_count)} {Number(t.link_count) === 1 ? "transaction" : "transactions"}</TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
                     <Button

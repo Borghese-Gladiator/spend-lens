@@ -510,7 +510,9 @@ const ROUTES: [string, string, Handler][] = [
     "trips",
     async ({ db }) =>
       db.query(
-        `SELECT t.*, (SELECT COUNT(*) FROM trip_transactions l WHERE l.trip_id = t.id) AS link_count
+        `SELECT t.*, (SELECT COUNT(*) FROM trip_transactions l WHERE l.trip_id = t.id) AS link_count,
+           (SELECT COALESCE(SUM(-COALESCE(SIGN(r.amount) * l.amount, r.amount)), 0) FROM trip_transactions l
+            JOIN reportable r ON r.id = l.transaction_id WHERE l.trip_id = t.id AND r.txn_type = 'expense') AS total
          FROM trips t ORDER BY t.start_date DESC NULLS LAST, t.id DESC`,
       ),
   ],
