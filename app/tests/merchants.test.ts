@@ -42,9 +42,9 @@ describe("merchant list", () => {
 
     const out = (await api("GET", "merchants")).data;
     expect(out).toEqual([
-      { merchant: "AMZN MKTP", count: 2 },
-      { merchant: "Store", count: 2 },
-      { merchant: "Amazon.com", count: 1 },
+      { merchant: "AMZN MKTP", count: 2, first: "2026-10-01", last: "2026-10-02" },
+      { merchant: "Store", count: 2, first: "2026-10-04", last: "2026-10-04" },
+      { merchant: "Amazon.com", count: 1, first: "2026-10-03", last: "2026-10-03" },
     ]);
   });
 });

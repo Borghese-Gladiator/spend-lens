@@ -6,7 +6,9 @@ import { TIME_DIMS } from "./api";
 import { compactMoney, dimValue, metricValue } from "./format";
 
 const THEME = {
-  series: ["#fdb913", "#3dd68c", "#f25f6c", "#5b7be8", "#4ecdc4", "#e87ba4", "#9085e9", "#e0786f"],
+  series: ["#5b7be8", "#3dd68c", "#f25f6c", "#4ecdc4", "#e87ba4", "#9085e9", "#e0786f", "#c3c2b7"],
+  bar: "#5c5c58",
+  hover: "#fdb913",
   surface: "#2f2f2f",
   ink: "#f5f5f4",
   ink2: "#c3c2b7",
@@ -54,7 +56,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
     };
     const base = {
       animationDuration: 200,
-      textStyle: { fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace", color: t.ink2 },
+      textStyle: { fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", color: t.ink2 },
       grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     };
 
@@ -169,7 +171,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
       option = {
         ...base,
         grid: { ...base.grid, right: flip ? 64 : base.grid.right },
-        color: [t.series[0]],
+        color: [line ? t.series[0] : t.bar],
         tooltip: { ...tooltip, trigger: line ? "axis" : "item", axisPointer: { type: line ? "line" : "shadow" } },
         xAxis: flip ? val : cat,
         yAxis: flip ? cat : val,
@@ -187,6 +189,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
               borderWidth: line ? 2 : 0,
             },
             areaStyle: resolved === "area" ? { opacity: 0.1 } : undefined,
+            emphasis: line ? undefined : { itemStyle: { color: t.hover } },
             label: flip
               ? { show: shown.length <= 15, position: "right", color: t.ink2, formatter: (p: any) => fmt(p.value) }
               : undefined,

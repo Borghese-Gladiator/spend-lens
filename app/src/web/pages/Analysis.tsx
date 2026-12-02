@@ -9,7 +9,7 @@ import { runQuery } from "../api";
 import { Chart } from "../Chart";
 import type { Preset } from "../format";
 import { dimValue, iso, money, pct, PRESETS, presetRange, signedMoney } from "../format";
-import { LoadState, NUM, PageHead, Section, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, Toolbar, useApp, useAsync } from "../shared";
 
 const base = (measure: Measure, start: string, end: string, extra: Partial<AnalyticsQuery> = {}): AnalyticsQuery => ({
   measure,
@@ -41,10 +41,10 @@ export function Analysis() {
 
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
-      <PageHead title="Analysis">
+      <Toolbar>
         <Pick
           aria-label="Date range"
-          className="w-44"
+          className="w-52"
           data={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
           value={preset}
           onChange={(v) => v && setPreset(v as Preset)}
@@ -52,8 +52,8 @@ export function Analysis() {
         {preset === "custom" && (
           <DateRange label="Custom range" start={custom[0]} end={custom[1]} onChange={(a, b) => setCustom([a, b])} />
         )}
-        <span className="text-sm text-muted-foreground">{start} → {end}</span>
-      </PageHead>
+        <span className="text-sm text-subtle-foreground tabular-nums">{start} → {end}</span>
+      </Toolbar>
       <LoadState loading={loading && !data} error={error} empty={meta?.date_bounds.start == null} />
       {data && (
         <>

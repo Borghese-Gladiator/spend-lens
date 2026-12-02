@@ -24,12 +24,12 @@ test.describe("destructive flows (file name sorts last so other files see the se
     test.skip(!process.env.E2E_DESTRUCTIVE || (viewport?.width ?? 1280) < 768, "it deletes seed data. Run it alone with E2E_DESTRUCTIVE=1 on the desktop project");
     await signIn(page);
     await restoreMockBank(page);
-    await page.goto("/#accounts");
-    page.on("dialog", (d) => d.accept());
+    await page.goto("/accounts");
     await expect(page.getByRole("link", { name: /View transactions for Mock Bank Checking/ })).toBeVisible();
 
     await page.getByRole("region", { name: "Mock Bank" }).getByRole("button", { name: "Disconnect" }).click();
     await page.getByRole("menuitem", { name: "Disconnect and delete transactions" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Disconnected Mock Bank and deleted its data.")).toBeVisible();
     await expect(page.getByRole("region", { name: "Mock Bank" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /View transactions for Mock Bank Checking/ })).toHaveCount(0);

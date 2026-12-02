@@ -27,7 +27,7 @@ async function signIn(page: Page) {
 
 async function openNav(page: Page) {
   if ((page.viewportSize()?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }
 
 test.describe("login", () => {
@@ -42,11 +42,11 @@ test.describe("login", () => {
 
   test("signs in, keeps the session after a reload, and signs out", async ({ page }) => {
     await signIn(page);
-    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    await openNav(page);
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto("/");
     await expect(page).toHaveURL(/\/login$/);
@@ -60,8 +60,8 @@ test.describe("pages", () => {
       await signIn(page);
       await openNav(page);
       await page.getByRole("link", { name: title, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`#${id}`));
-      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/${id === "overview" ? "" : id}$`));
+      await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(title);
       await page.waitForLoadState("networkidle");
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
@@ -74,7 +74,7 @@ test.describe("flows on seeded demo data", () => {
   test("Transactions: search, add a transaction, and page", async ({ page }) => {
     const problems = watch(page);
     await signIn(page);
-    await page.goto("/#transactions");
+    await page.goto("/transactions");
     await expect(page.getByRole("table").first()).toBeVisible();
     await page.getByLabel("Search").fill("Whole Foods");
     await expect(page.getByRole("table").first().getByText("Whole Foods").first()).toBeVisible();
@@ -86,10 +86,10 @@ test.describe("flows on seeded demo data", () => {
 
   test("Accounts: the mock bank shows a connection that needs reconnect and the duplicate pair", async ({ page }) => {
     await signIn(page);
-    await page.goto("/#accounts");
+    await page.goto("/accounts");
     await expect(page.getByRole("button", { name: "Reconnect" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sync now" }).first()).toBeVisible();
-    await page.goto("/#transactions");
+    await page.goto("/transactions");
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Possible duplicates" }).click();
     await expect(page.getByRole("button", { name: "Keep bank row" }).first()).toBeVisible();
@@ -108,7 +108,7 @@ test.describe("flows on seeded demo data", () => {
 
   test("Transactions: sort by a header and select all rows", async ({ page }) => {
     await signIn(page);
-    await page.goto("/#transactions");
+    await page.goto("/transactions");
     const header = page.getByRole("columnheader", { name: /Price/ });
     await header.getByRole("button").click();
     await expect(header).toHaveAttribute("aria-sort", "ascending");
@@ -121,7 +121,7 @@ test.describe("flows on seeded demo data", () => {
 
   test("Settings: add a category and see it in the list", async ({ page }) => {
     await signIn(page);
-    await page.goto("/#settings");
+    await page.goto("/categories");
     const name = `E2E ${Date.now()}`;
     await page.getByLabel("New category name").fill(name);
     await page.getByRole("button", { name: "Add category" }).click();

@@ -164,6 +164,11 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     PRIMARY KEY (route, key)
 );
 
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL
+);
+
 CREATE OR REPLACE VIEW reportable AS
 SELECT
     t.id,

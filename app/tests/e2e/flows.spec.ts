@@ -45,32 +45,32 @@ test.describe("Accounts page", () => {
   test("groups accounts under a bank, shows the type label, and links an account to its transactions", async ({ page }) => {
     const problems = watch(page);
     await signIn(page);
-    await page.goto("/#accounts");
+    await page.goto("/accounts");
     await expect(page.getByRole("button", { name: "Sync all" })).toBeVisible();
     await expect(page.getByText(/^Mock Bank \([\d,]+\)$/)).toBeVisible();
     await expect(page.getByText("Accounts with no bank link")).toBeVisible();
 
     await page.getByRole("link", { name: /View transactions for Mock Bank Checking/ }).click();
-    await expect(page).toHaveURL(/#transactions\?account=\d+/);
+    await expect(page).toHaveURL(/\/transactions\?account=\d+/);
     await expect(page.getByRole("table").first()).toBeVisible();
     expect(problems).toEqual([]);
   });
 
   test("shows a banner on every other page when a bank needs a new sign-in", async ({ page }) => {
     await signIn(page);
-    await page.goto("/#overview");
+    await page.goto("/");
     const banner = page.getByRole("alert").filter({ hasText: "needs attention" });
     await expect(banner).toBeVisible();
     await expect(banner).toContainText("Mock Credit Union");
     await banner.getByRole("link", { name: "Open Accounts" }).click();
-    await expect(page).toHaveURL(/#accounts/);
+    await expect(page).toHaveURL(/\/accounts$/);
     await expect(page.getByRole("alert").filter({ hasText: "A bank connection needs attention" })).toBeVisible();
   });
 
   test("renames a connection and keeps the name after a reload", async ({ page }) => {
     await signIn(page);
     await restoreMockBank(page);
-    await page.goto("/#accounts");
+    await page.goto("/accounts");
     const name = `Renamed ${stamp()}`;
     await page.getByRole("region", { name: "Mock Bank" }).getByRole("button", { name: "Rename" }).click();
     const dialog = page.getByRole("dialog", { name: "Rename connection" });
@@ -89,13 +89,13 @@ test.describe("Accounts page", () => {
   test("disconnects a bank, keeps its accounts and rows, and a re-add brings the link back", async ({ page }) => {
     await signIn(page);
     await restoreMockBank(page);
-    await page.goto("/#accounts");
-    page.on("dialog", (d) => d.accept());
+    await page.goto("/accounts");
 
     const group = page.getByRole("region", { name: "Mock Bank" });
     await expect(group).toBeVisible();
     await group.getByRole("button", { name: "Disconnect" }).click();
     await page.getByRole("menuitem", { name: "Disconnect, keep transactions" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText("Disconnected Mock Bank. Its transactions stay.")).toBeVisible();
     await expect(group).toHaveCount(0);
     await expect(page.getByRole("link", { name: /View transactions for Mock Bank Checking/ })).toBeVisible();
@@ -107,7 +107,7 @@ test.describe("Accounts page", () => {
 
   test("Sync all reports a result", async ({ page }) => {
     await signIn(page);
-    await page.goto("/#accounts");
+    await page.goto("/accounts");
     await page.getByRole("button", { name: "Sync all" }).click();
     await expect(page.getByRole("status").filter({ hasText: /Synced \d+ of \d+ connections/ })).toBeVisible();
   });
@@ -120,7 +120,7 @@ test.describe("Split a transaction", () => {
     const name = `Split ${stamp()}`;
     await addImportedTransaction(page, name, -120);
 
-    await page.goto("/#transactions");
+    await page.goto("/transactions");
     await page.getByLabel("Search").fill(name);
     await page.getByRole("table").first().getByText(name).first().click();
     await page.getByRole("button", { name: "Split this transaction" }).click();
@@ -134,8 +134,8 @@ test.describe("Split a transaction", () => {
     await page.getByRole("button", { name: "Save split" }).click();
     await expect(page.getByRole("button", { name: "Edit split" })).toBeVisible();
 
-    page.on("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Remove split" }).click();
+    await page.getByRole("dialog", { name: "Remove the split?" }).getByRole("button", { name: "Remove split" }).click();
     await expect(page.getByRole("button", { name: "Split this transaction" })).toBeVisible();
     expect(problems).toEqual([]);
   });
@@ -149,7 +149,7 @@ test.describe("Merchants and rules", () => {
     await addImportedTransaction(page, a, -10);
     await addImportedTransaction(page, b, -20);
 
-    await page.goto("/#settings");
+    await page.goto("/merchants");
     await page.getByRole("textbox", { name: "Search merchants" }).fill(`${a.slice(0, 5)}`);
     await page.getByLabel(`Select ${a}`).check();
     await page.getByRole("textbox", { name: "Search merchants" }).fill(`${b.slice(0, 4)}`);
@@ -174,12 +174,12 @@ test.describe("Merchants and rules", () => {
     const name = `RuleSrc${stamp()}`;
     await addImportedTransaction(page, name, -33);
 
-    await page.goto("/#transactions");
+    await page.goto("/transactions");
     await page.getByLabel("Search").fill(name);
     await page.getByRole("table").first().getByText(name).first().click();
     await page.getByRole("link", { name: "Make a rule from this transaction" }).click();
 
-    await expect(page).toHaveURL(/#settings/);
+    await expect(page).toHaveURL(/\/rules\?rule=/);
     await expect(page.getByRole("textbox", { name: "Text contains" })).toHaveValue(name);
     await page.getByRole("textbox", { name: "Set merchant" }).fill("Rule Result");
     await page.getByRole("button", { name: "Add rule" }).click();
@@ -194,14 +194,15 @@ test.describe("Merchants and rules", () => {
   test("edits a rule", async ({ page }) => {
     await signIn(page);
     const text = `EditMe${stamp()}`;
-    await page.goto("/#settings");
+    await page.goto("/rules");
     await page.getByRole("textbox", { name: "Text contains" }).fill(text);
     await page.getByRole("textbox", { name: "Set merchant" }).fill("First");
     await page.getByRole("button", { name: "Add rule" }).click();
 
     const row = page.getByRole("table", { name: "Rules list" }).getByRole("row").filter({ hasText: text });
     await expect(row).toContainText("merchant First");
-    await row.getByRole("button", { name: "Edit" }).click();
+    await row.getByRole("button", { name: /Actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
     await page.getByRole("textbox", { name: "Set merchant" }).fill("Second");
     await page.getByRole("button", { name: "Save rule" }).click();
     await expect(page.getByRole("table", { name: "Rules list" }).getByRole("row").filter({ hasText: text })).toContainText("merchant Second");
@@ -213,7 +214,7 @@ test.describe("Shell and quick filters", () => {
     const problems = watch(page);
     await signIn(page);
     await addImportedTransaction(page, `Chip${stamp()}`, -12);
-    await page.goto("/#transactions");
+    await page.goto("/transactions");
     if ((viewport?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();
     await expect(page.getByRole("link", { name: "Transactions", exact: true })).toContainText(/\d/);
     if ((viewport?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation" }).click();

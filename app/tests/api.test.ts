@@ -149,8 +149,14 @@ describe("authorize", () => {
     expect((await authorize(req(path, headers), e as NodeJS.ProcessEnv))?.status ?? null).toBe(status);
   });
 
+  it.each(["/", "/transactions", "/analysis", "/trips", "/trips/1", "/accounts", "/categories", "/tags", "/rules", "/merchants", "/settings"])(
+    "redirects %s to /login with no session",
+    async (path) => {
+      expect((await authorize(req(path), env))?.headers.get("location")).toBe("http://test/login");
+    },
+  );
+
   it("redirects pages to /login and gives the API a plain 401", async () => {
-    expect((await authorize(req("/"), env))?.headers.get("location")).toBe("http://test/login");
     expect((await authorize(req("/api/meta"), env))?.headers.get("www-authenticate")).toBeNull();
   });
 
