@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle, Loader2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -62,14 +62,15 @@ export function Amount({ v }: { v: number }) {
 }
 
 type ColId = "date" | "merchant" | "amount" | "category" | "account" | "tags";
-const COLS: Record<ColId, { label: string; sort?: string; right?: boolean }> = {
-  date: { label: "Date", sort: "date" },
+const COLS: Record<ColId, { label: string; sort?: string; right?: boolean; width?: string }> = {
+  date: { label: "Date", sort: "date", width: "w-24" },
   merchant: { label: "Merchant", sort: "merchant" },
-  amount: { label: "Price", sort: "amount", right: true },
-  category: { label: "Category", sort: "category" },
-  account: { label: "Account", sort: "account" },
-  tags: { label: "Tags" },
+  amount: { label: "Price", sort: "amount", right: true, width: "w-28" },
+  category: { label: "Category", sort: "category", width: "w-36" },
+  account: { label: "Account", sort: "account", width: "w-36" },
+  tags: { label: "Tags", width: "w-40" },
 };
+const LABEL = "max-w-full truncate rounded-sm px-1.5 font-normal";
 const DEFAULT_ORDER = Object.keys(COLS) as ColId[];
 const ORDER_KEY = "txn-columns";
 
@@ -122,25 +123,35 @@ export function TransactionTable({
       case "merchant":
         return (
           <TableCell key={c} className="font-medium">
-            {t.merchant}
-            {t.is_pending && <Badge variant="outline" className="ml-1.5">pending</Badge>}
-            {t.txn_type === "transfer" && <Badge variant="outline" className="ml-1.5">transfer</Badge>}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate" title={t.merchant}>{t.merchant}</span>
+              {t.is_pending && <Badge variant="outline" className={LABEL}>pending</Badge>}
+              {t.txn_type === "transfer" && <Badge variant="outline" className={LABEL}>transfer</Badge>}
+            </div>
           </TableCell>
         );
       case "amount": return <TableCell key={c} className="text-right"><Amount v={t.amount} /></TableCell>;
-      case "category": return <TableCell key={c}>{t.category}</TableCell>;
-      case "account": return <TableCell key={c} className="text-muted-foreground">{t.account}</TableCell>;
+      case "category": return <TableCell key={c}><Badge variant="secondary" className={LABEL} title={t.category}>{t.category}</Badge></TableCell>;
+      case "account": return <TableCell key={c}><Badge variant="outline" className={cn(LABEL, "text-muted-foreground")} title={t.account}>{t.account}</Badge></TableCell>;
       case "tags":
         return (
           <TableCell key={c}>
-            <div className="flex gap-1">{t.tags.map((g) => <Badge key={g} variant="secondary">{g}</Badge>)}</div>
+            <div className="flex gap-1 overflow-hidden" title={t.tags.join(", ") || undefined}>
+              {t.tags.map((g) => <Badge key={g} variant="outline" className={LABEL}>{g}</Badge>)}
+            </div>
           </TableCell>
         );
     }
   };
 
   return (
-    <Table className="min-w-[640px]">
+    <Table className="min-w-4xl table-fixed">
+      <colgroup>
+        {onToggle && <col className="w-10" />}
+        {order.map((c) => <col key={c} className={COLS[c].width} />)}
+        <col className="w-10" />
+        {extra && <col className="w-24" />}
+      </colgroup>
       <TableHeader>
         <TableRow>
           {onToggle && (
@@ -173,18 +184,26 @@ export function TransactionTable({
               </TableHead>
             );
           })}
+          <TableHead><span className="sr-only">Reviewed</span></TableHead>
           {extra && <TableHead />}
         </TableRow>
       </TableHeader>
       <TableBody>
         {items.map((t) => (
-          <TableRow key={t.id} data-state={selected?.has(t.id) ? "selected" : undefined} onClick={() => onRowClick?.(t)} className={cn(onRowClick && "cursor-pointer")}>
+          <TableRow key={t.id} data-state={selected?.has(t.id) ? "selected" : undefined} onClick={() => onRowClick?.(t)} className={cn("h-8 [&>td]:py-1", onRowClick && "cursor-pointer")}>
             {onToggle && (
               <TableCell onClick={(e) => e.stopPropagation()}>
                 <Checkbox aria-label={`Select ${t.merchant}`} checked={selected?.has(t.id) ?? false} onCheckedChange={() => onToggle(t.id)} />
               </TableCell>
             )}
             {order.map((c) => cell(t, c))}
+            <TableCell>
+              {t.reviewed ? (
+                <span role="img" aria-label="Reviewed" title="Reviewed"><CheckCircle2 className="size-3.5 text-success" /></span>
+              ) : (
+                <span role="img" aria-label="Not reviewed" title="Not reviewed"><Circle className="size-3.5 text-subtle-foreground" /></span>
+              )}
+            </TableCell>
             {extra && <TableCell onClick={(e) => e.stopPropagation()}>{extra(t)}</TableCell>}
           </TableRow>
         ))}
