@@ -19,7 +19,7 @@ import { one, openDb, scalar, type Db, type Row } from "./db";
 import { tracked } from "./history";
 import * as plaid from "./plaid";
 import { suggestForTrip } from "./suggest";
-import { applyRule, createRule, listMerchants, MerchantRenameIn, previewRule, renameMerchants, RuleIn, undoExecution, updateRule } from "./rules";
+import { applyAllRules, applyRule, createRule, listMerchants, MerchantRenameIn, previewRule, renameMerchants, RuleIn, seedDefaultRules, undoExecution, updateRule } from "./rules";
 
 export interface Ctx {
   db: Db;
@@ -755,6 +755,7 @@ const ROUTES: [string, string, Handler][] = [
       return { ok: true };
     },
   ],
+  ["POST", "rules/apply-all", async ({ db }) => applyAllRules(db)],
   ["POST", "rules/:id/preview", async ({ db }, { params }) => {
     const rows = await previewRule(db, id(params[0]));
     return { count: rows.length, items: rows };
@@ -981,6 +982,7 @@ export function sharedCtx(): Promise<Ctx> {
     const settings = mockSettings(real);
     const db = await openDb(settings);
     if (!hasLivePlaid(real)) await seedIfEmpty(db);
+    await seedDefaultRules(db);
     return { settings, db, plaid: new plaid.PlaidClient(settings, hasLivePlaid(real) ? routedFetch() : mockFetch) };
   })().catch((e) => {
     shared = undefined;

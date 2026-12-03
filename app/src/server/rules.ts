@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-import { one, type Db, type Row } from "./db";
+import { categoryIdFor, one, type Db, type Row } from "./db";
 import { tracked } from "./history";
 
 export const RuleIn = z.object({
@@ -81,7 +81,48 @@ export async function applyRules(db: Db, ids: number[]): Promise<void> {
     );
 }
 
-export const previewRule = (db: Db, ruleId: number): Promise<Row[]> =>
+export const DEFAULT_RULES: [texts: string[], merchant: string, category: string, group: string][] = [
+  [["amazon", "amzn"], "Amazon", "Shopping", "Lifestyle"],
+  [["costco"], "Costco", "Groceries", "Food"],
+  [["costco gas"], "Costco Gas", "Gas", "Transport"],
+  [["cumberland farms"], "Cumberland Farms", "Gas", "Transport"],
+  [["guanachapis"], "Guanachapis Express", "Restaurants", "Food"],
+  [["kimball farm"], "Kimball Farm", "Entertainment", "Lifestyle"],
+  [["lalos mexican", "lalo's mexican"], "Lalo's Mexican Restaurant", "Restaurants", "Food"],
+  [["lululemon"], "Lululemon", "Shopping", "Lifestyle"],
+  [["mbta"], "MBTA", "Public Transit", "Transport"],
+  [["nori sushi"], "Nori Sushi", "Restaurants", "Food"],
+  [["roxie's", "roxies"], "Roxie's Meat Market of Quincy", "Groceries", "Food"],
+  [["sher-a-punjab", "sher a punjab"], "Sher-A-Punjab", "Restaurants", "Food"],
+  [["terra brasilis"], "Terra Brasilis", "Restaurants", "Food"],
+  [["wattspremie", "watts premi"], "Watts Premier", "Home", "Home"],
+  [["wealth seafood"], "Wealth Seafood Restaurant", "Restaurants", "Food"],
+];
+
+export async function seedDefaultRules(db: Db): Promise<void> {
+  for (const [texts, merchant, category, group] of DEFAULT_RULES)
+    for (const text of texts) {
+      const ruleId = await db.tx(async (t) => {
+        const fresh = await t.query(
+          "INSERT INTO app_settings (key, value) VALUES (?, 'true') ON CONFLICT DO NOTHING RETURNING key",
+          [`default_rule:${text}`],
+        );
+        if (!fresh.length) return null;
+        const set_category_id = await categoryIdFor(t, category, group);
+        return createRule(t, { text_contains: text, set_merchant: merchant, set_category_id });
+      });
+      if (ruleId) await applyRule(db, ruleId);
+    }
+}
+
+export async function applyAllRules(db: Db) {
+  const rules = await db.query<{ id: number }>("SELECT id FROM rules ORDER BY id");
+  let changed = 0;
+  for (const { id } of rules) changed += (await applyRule(db, Number(id))).changed;
+  return { rules: rules.length, changed };
+}
+
+export const previewRule =(db: Db, ruleId: number): Promise<Row[]> =>
   db.query(
     `SELECT t.id, t.date, t.amount, COALESCE(t.merchant, t.payee_raw) AS payee, c.name AS category
      FROM transactions t JOIN rules r ON r.id = ? LEFT JOIN categories c ON c.id = t.category_id
