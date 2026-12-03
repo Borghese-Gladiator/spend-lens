@@ -19,6 +19,7 @@ afterEach(() => ctx.db.close());
 async function call(method: string, path: string, body?: unknown) {
   const req = new Request(`http://test/api/${path}`, {
     method,
+    headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return handle(ctx, req, path.split("/"));

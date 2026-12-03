@@ -29,7 +29,10 @@ export class HttpError extends Error {
   }
 }
 
-export type Handler = (ctx: Ctx, args: { params: string[]; body: unknown; req: Request }) => Promise<unknown>;
+export type Handler = (
+  ctx: Ctx,
+  args: { params: string[]; body: unknown; query: unknown; req: Request },
+) => Promise<unknown>;
 
 export async function syncAll(ctx: Ctx) {
   const results: Row[] = [];
@@ -55,16 +58,18 @@ export const ROUTES: Route[] = [
 
 const IDEMPOTENT = new Set(["import/csv", "plaid/exchange"]);
 
-function match(method: string, path: string[]): [Handler, string[], string] | undefined {
-  for (const [m, pattern, handler] of ROUTES) {
-    if (m !== method) continue;
-    const parts = pattern.split("/");
+function match(method: string, path: string[]): [Route, string[]] | undefined {
+  for (const r of ROUTES) {
+    if (r.method !== method) continue;
+    const parts = r.path.split("/");
     if (parts.length !== path.length) continue;
     const params: string[] = [];
-    if (parts.every((p, i) => (p === ":id" ? params.push(path[i]) > 0 : p === path[i])))
-      return [handler, params, pattern];
+    if (parts.every((p, i) => (p === ":id" ? params.push(path[i]) > 0 : p === path[i]))) return [r, params];
   }
 }
+
+const isJson = (req: Request) =>
+  (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() === "application/json";
 
 async function once(db: Db, route: string, key: string, run: () => Promise<unknown>): Promise<unknown> {
   const claimed = await scalar(
@@ -96,13 +101,16 @@ const json = (detail: string, status: number) => Response.json({ detail }, { sta
 export async function handle(ctx: Ctx, req: Request, path: string[]): Promise<Response> {
   const hit = match(req.method, path);
   if (!hit) return json("not found", 404);
-  const [handler, params, pattern] = hit;
+  const [route, params] = hit;
   try {
     const text = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
-    const body = text ? JSON.parse(text) : undefined;
+    if (text && !isJson(req)) return json("send the body as Content-Type: application/json", 415);
+    const raw = text ? JSON.parse(text) : undefined;
+    const body = route.body ? route.body.parse(raw ?? {}) : raw;
+    const query = route.query?.parse(Object.fromEntries(new URL(req.url).searchParams));
     const key = req.headers.get("Idempotency-Key");
-    const run = () => handler(ctx, { params, body, req });
-    const out = key && IDEMPOTENT.has(pattern) ? await once(ctx.db, pattern, key, run) : await run();
+    const run = () => route.handler(ctx, { params, body, query, req });
+    const out = key && IDEMPOTENT.has(route.path) ? await once(ctx.db, route.path, key, run) : await run();
     return out instanceof Response ? out : Response.json(out);
   } catch (e) {
     if (e instanceof HttpError) return json(e.message, e.status);

@@ -10,7 +10,7 @@ import { tracked } from "../history";
 import { tooMany } from "../limit";
 import { hasLiveAsk, mockAsk } from "../mock";
 import { listMerchants, MerchantRenameIn, renameMerchants, undoExecution } from "../rules";
-import { id, type Route } from "./shared";
+import { id, route, type Route } from "./shared";
 
 const ASK_PER_HOUR = 30;
 const AskRequest = z.object({ question: z.string().min(3).max(500) });
@@ -61,19 +61,23 @@ async function retag(db: Db, tag: string, expr: string, params: unknown[]): Prom
 }
 
 export const setupRoutes: Route[] = [
-  [
-    "GET",
-    "health",
-    async ({ db }) => ({
+  route({
+    method: "GET",
+    path: "health",
+    summary: "Report the row count and the last sync time",
+    tag: "setup",
+    handler: async ({ db }) => ({
       status: "ok",
       transactions: await scalar(db, "SELECT COUNT(*) FROM transactions"),
       last_sync: (await scalar(db, "SELECT MAX(finished_at) FROM sync_runs WHERE status != 'error'")) ?? null,
     }),
-  ],
-  [
-    "GET",
-    "meta",
-    async ({ db, settings }) => {
+  }),
+  route({
+    method: "GET",
+    path: "meta",
+    summary: "Get the categories, accounts, tags and settings that each page needs",
+    tag: "setup",
+    handler: async ({ db, settings }) => {
       const [categories, accounts, tags, groups, bounds] = await Promise.all([
         db.query("SELECT * FROM categories ORDER BY group_name NULLS LAST, name"),
         db.query(
@@ -97,26 +101,34 @@ export const setupRoutes: Route[] = [
         date_bounds: bounds,
       };
     },
-  ],
-  ["GET", "saved-queries", async ({ db }) => db.query("SELECT * FROM saved_queries ORDER BY updated_at DESC")],
-  [
-    "POST",
-    "saved-queries",
-    async ({ db }, { body }) => {
-      const b = SavedQueryIn.parse(body);
-      return {
-        id: await scalar(db, "INSERT INTO saved_queries (name, query) VALUES (?, ?) RETURNING id", [
-          b.name,
-          JSON.stringify(b.query),
-        ]),
-      };
-    },
-  ],
-  [
-    "PUT",
-    "saved-queries/:id",
-    async ({ db }, { params, body }) => {
-      const b = SavedQueryIn.parse(body);
+  }),
+  route({
+    method: "GET",
+    path: "saved-queries",
+    summary: "List the saved analytics queries",
+    tag: "setup",
+    handler: async ({ db }) => db.query("SELECT * FROM saved_queries ORDER BY updated_at DESC"),
+  }),
+  route({
+    method: "POST",
+    path: "saved-queries",
+    summary: "Save an analytics query",
+    tag: "setup",
+    body: SavedQueryIn,
+    handler: async ({ db }, { body: b }) => ({
+      id: await scalar(db, "INSERT INTO saved_queries (name, query) VALUES (?, ?) RETURNING id", [
+        b.name,
+        JSON.stringify(b.query),
+      ]),
+    }),
+  }),
+  route({
+    method: "PUT",
+    path: "saved-queries/:id",
+    summary: "Replace a saved analytics query",
+    tag: "setup",
+    body: SavedQueryIn,
+    handler: async ({ db }, { params, body: b }) => {
       await db.query("UPDATE saved_queries SET name = ?, query = ?, updated_at = now() WHERE id = ?", [
         b.name,
         JSON.stringify(b.query),
@@ -124,21 +136,31 @@ export const setupRoutes: Route[] = [
       ]);
       return { id: id(params[0]) };
     },
-  ],
-  [
-    "DELETE",
-    "saved-queries/:id",
-    async ({ db }, { params }) => {
+  }),
+  route({
+    method: "DELETE",
+    path: "saved-queries/:id",
+    summary: "Delete a saved analytics query",
+    tag: "setup",
+    handler: async ({ db }, { params }) => {
       await db.query("DELETE FROM saved_queries WHERE id = ?", [id(params[0])]);
       return { ok: true };
     },
-  ],
-  ["GET", "duplicates", async ({ db }) => db.query(DUPLICATES)],
-  [
-    "POST",
-    "duplicates/resolve",
-    async ({ db }, { body }) => {
-      const b = ResolveIn.parse(body);
+  }),
+  route({
+    method: "GET",
+    path: "duplicates",
+    summary: "List the Plaid and CSV rows that look like duplicates",
+    tag: "setup",
+    handler: async ({ db }) => db.query(DUPLICATES),
+  }),
+  route({
+    method: "POST",
+    path: "duplicates/resolve",
+    summary: "Keep one row of a duplicate pair, or mark the pair as not a duplicate",
+    tag: "setup",
+    body: ResolveIn,
+    handler: async ({ db }, { body: b }) => {
       const pair = await one<{ plaid: number; csv: number }>(
         db,
         `SELECT p.id AS plaid, c.id AS csv FROM transactions p, transactions c
@@ -151,12 +173,14 @@ export const setupRoutes: Route[] = [
       else await db.query("DELETE FROM transactions WHERE id = ? OR parent_id = ?", [b.remove, b.remove]);
       return { ok: true };
     },
-  ],
-  [
-    "POST",
-    "categories",
-    async ({ db }, { body }) => {
-      const b = CategoryIn.parse(body);
+  }),
+  route({
+    method: "POST",
+    path: "categories",
+    summary: "Make a category",
+    tag: "setup",
+    body: CategoryIn,
+    handler: async ({ db }, { body: b }) => {
       const created = await scalar(
         db,
         `INSERT INTO categories (name, group_name, kind, exclude_from_totals, archived)
@@ -166,56 +190,70 @@ export const setupRoutes: Route[] = [
       if (created === undefined) throw new HttpError(409, "a category with that name exists");
       return { id: created };
     },
-  ],
-  [
-    "PUT",
-    "categories/:id",
-    async ({ db }, { params, body }) => {
-      const b = CategoryIn.parse(body);
+  }),
+  route({
+    method: "PUT",
+    path: "categories/:id",
+    summary: "Replace a category",
+    tag: "setup",
+    body: CategoryIn,
+    handler: async ({ db }, { params, body: b }) => {
       await db.query(
         "UPDATE categories SET name = ?, group_name = ?, kind = ?, exclude_from_totals = ?, archived = ? WHERE id = ?",
         [b.name, b.group_name ?? null, b.kind, b.exclude_from_totals, b.archived, id(params[0])],
       );
       return { ok: true };
     },
-  ],
-  ["GET", "merchants", async ({ db }) => listMerchants(db)],
-  [
-    "POST",
-    "merchants/rename",
-    async ({ db }, { body }) => {
-      const b = MerchantRenameIn.parse(body);
-      return renameMerchants(db, b.from, b.to);
-    },
-  ],
-  [
-    "GET",
-    "tags",
-    async ({ db }) =>
+  }),
+  route({
+    method: "GET",
+    path: "merchants",
+    summary: "List the merchants with their counts and dates",
+    tag: "setup",
+    handler: async ({ db }) => listMerchants(db),
+  }),
+  route({
+    method: "POST",
+    path: "merchants/rename",
+    summary: "Rename or merge merchants, with one rule for each name",
+    tag: "setup",
+    body: MerchantRenameIn,
+    handler: async ({ db }, { body: b }) => renameMerchants(db, b.from, b.to),
+  }),
+  route({
+    method: "GET",
+    path: "tags",
+    summary: "List the tags with their counts",
+    tag: "setup",
+    handler: async ({ db }) =>
       (await db.query<{ name: string; n: string }>(
         "SELECT t AS name, COUNT(*) AS n FROM transactions, unnest(tags) AS t GROUP BY t ORDER BY n DESC, t",
       )).map((r) => ({ name: r.name, count: Number(r.n) })),
-  ],
-  [
-    "POST",
-    "tags/rename",
-    async ({ db }, { body }) => {
-      const b = TagRenameIn.parse(body);
-      return { changed: await retag(db, b.from, "array_replace(tags, ?, ?)", [b.from, b.to]) };
-    },
-  ],
-  [
-    "POST",
-    "tags/delete",
-    async ({ db }, { body }) => {
-      const b = TagDeleteIn.parse(body);
-      return { changed: await retag(db, b.name, "array_remove(tags, ?)", [b.name]) };
-    },
-  ],
-  [
-    "GET",
-    "checklist",
-    async ({ db }) => {
+  }),
+  route({
+    method: "POST",
+    path: "tags/rename",
+    summary: "Rename a tag on every transaction",
+    tag: "setup",
+    body: TagRenameIn,
+    handler: async ({ db }, { body: b }) => ({
+      changed: await retag(db, b.from, "array_replace(tags, ?, ?)", [b.from, b.to]),
+    }),
+  }),
+  route({
+    method: "POST",
+    path: "tags/delete",
+    summary: "Remove a tag from every transaction",
+    tag: "setup",
+    body: TagDeleteIn,
+    handler: async ({ db }, { body: b }) => ({ changed: await retag(db, b.name, "array_remove(tags, ?)", [b.name]) }),
+  }),
+  route({
+    method: "GET",
+    path: "checklist",
+    summary: "Get the first-run checklist",
+    tag: "setup",
+    handler: async ({ db }) => {
       const r = (await one<Record<string, boolean>>(
         db,
         `SELECT EXISTS (SELECT 1 FROM transactions) AS connect,
@@ -230,42 +268,73 @@ export const setupRoutes: Route[] = [
         steps: CHECKLIST.map(([key, label, href]) => ({ key, label, href, done: r[key] })),
       };
     },
-  ],
-  [
-    "POST",
-    "checklist/hide",
-    async ({ db }) => {
+  }),
+  route({
+    method: "POST",
+    path: "checklist/hide",
+    summary: "Hide the first-run checklist",
+    tag: "setup",
+    handler: async ({ db }) => {
       await db.query(
         `INSERT INTO app_settings (key, value) VALUES ('checklist_hidden', 'true')
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
       );
       return { hidden: true };
     },
-  ],
-  ["GET", "sync-runs", async ({ db }) => db.query("SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 50")],
-  [
-    "POST",
-    "data/delete-all",
-    async ({ db }, { body }) => {
-      DeleteAllIn.parse(body);
+  }),
+  route({
+    method: "GET",
+    path: "sync-runs",
+    summary: "List the 50 newest sync runs",
+    tag: "setup",
+    handler: async ({ db }) => db.query("SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 50"),
+  }),
+  route({
+    method: "POST",
+    path: "data/delete-all",
+    summary: "Delete all data",
+    tag: "setup",
+    body: DeleteAllIn,
+    handler: async ({ db }) => {
       await db.query(
         "TRUNCATE transaction_changes, trip_transactions, trips, not_duplicates,rule_executions, rules, transactions, accounts, categories, plaid_items, sync_runs, saved_queries, idempotency_keys, app_settings RESTART IDENTITY",
       );
       return { ok: true };
     },
-  ],
-  ["GET", "cron/sync", async (ctx) => syncAll(ctx)],
-  ["POST", "import/csv", async ({ db }, { body }) => importCsv(db, CsvImportSchema.parse(body))],
-  ["POST", "rule-executions/:id/undo", async ({ db }, { params }) => {
-    const out = await undoExecution(db, id(params[0]));
-    if (!out) throw new HttpError(404, "execution not found");
-    return out;
-  }],
-  [
-    "POST",
-    "ask",
-    async ({ db, settings }, { body }) => {
-      const { question } = AskRequest.parse(body);
+  }),
+  route({
+    method: "GET",
+    path: "cron/sync",
+    summary: "Sync every connection, for Vercel Cron",
+    tag: "setup",
+    handler: async (ctx) => syncAll(ctx),
+  }),
+  route({
+    method: "POST",
+    path: "import/csv",
+    summary: "Import transactions from a CSV file",
+    tag: "setup",
+    body: CsvImportSchema,
+    handler: async ({ db }, { body }) => importCsv(db, body),
+  }),
+  route({
+    method: "POST",
+    path: "rule-executions/:id/undo",
+    summary: "Undo one rule run",
+    tag: "rules",
+    handler: async ({ db }, { params }) => {
+      const out = await undoExecution(db, id(params[0]));
+      if (!out) throw new HttpError(404, "execution not found");
+      return out;
+    },
+  }),
+  route({
+    method: "POST",
+    path: "ask",
+    summary: "Answer a question about the data",
+    tag: "ask",
+    body: AskRequest,
+    handler: async ({ db, settings }, { body: { question } }) => {
       if (!settings.anthropicApiKey) throw new HttpError(503, "set ANTHROPIC_API_KEY to use Ask");
       if (hasLiveAsk(settings) && tooMany("ask", ASK_PER_HOUR, 3_600_000))
         throw new HttpError(429, `Ask is limited to ${ASK_PER_HOUR} questions an hour. Try again later.`);
@@ -277,5 +346,5 @@ export const setupRoutes: Route[] = [
         throw e;
       }
     },
-  ],
+  }),
 ];

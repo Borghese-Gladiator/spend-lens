@@ -23,7 +23,7 @@ afterEach(() => db.close());
 async function api(method: string, path: string, body?: unknown) {
   const res = await handle(
     ctx,
-    new Request(`http://t/api/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }),
+    new Request(`http://t/api/${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }),
     path.split("?")[0].split("/"),
   );
   return { status: res.status, data: await res.json() };

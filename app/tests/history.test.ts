@@ -13,7 +13,7 @@ it("records manual, rule and undo changes in the history", async () => {
   const ctx: Ctx = { settings, db: await memoryDb(), plaid: new PlaidClient(settings) };
   const call = async (method: string, path: string, body?: unknown) =>
     (
-      await handle(ctx, new Request(`http://t/api/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), path.split("/"))
+      await handle(ctx, new Request(`http://t/api/${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), path.split("/"))
     ).json();
   const db = ctx.db;
   const acct = await addAccount(db);

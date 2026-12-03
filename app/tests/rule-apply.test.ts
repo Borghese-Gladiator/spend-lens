@@ -12,7 +12,7 @@ it("previews, applies and undoes a rule on past rows", async () => {
   const settings = loadSettings({} as NodeJS.ProcessEnv);
   const ctx: Ctx = { settings, db: await memoryDb(), plaid: new PlaidClient(settings) };
   const post = async (path: string) =>
-    (await handle(ctx, new Request(`http://t/api/${path}`, { method: "POST", body: "{}" }), path.split("/"))).json();
+    (await handle(ctx, new Request(`http://t/api/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }), path.split("/"))).json();
   const db = ctx.db;
   const acct = await addAccount(db);
   const coffee = await categoryIdFor(db, "Coffee");
