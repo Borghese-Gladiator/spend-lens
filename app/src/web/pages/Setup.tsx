@@ -126,6 +126,7 @@ export function Rules() {
   const params = useSearchParams();
   const [rules, setRules] = useState<Rule[]>([]);
   const [status, setStatus] = useState<Record<number, string>>({});
+  const [allStatus, setAllStatus] = useState<string | null>(null);
   const [execs, setExecs] = useState<Record<number, number>>({});
   const [preview, setPreview] = useState<{ id: number; count: number; items: PreviewRow[] } | null>(null);
   const [form, setForm] = useState<RuleForm>(() => formFromParam(params.get("rule")) ?? BLANK);
@@ -181,6 +182,16 @@ export function Rules() {
           text="No rules yet. A rule sets the category or merchant of new rows."
           action={<Button variant="outline" onClick={() => textRef.current?.focus()}>Add a rule</Button>}
         />
+      )}
+      {rules.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={async () => {
+            const a = await api<{ rules: number; changed: number }>("/rules/apply-all", {});
+            setAllStatus(`Applied ${a.rules} rules. Changed ${a.changed} ${a.changed === 1 ? "row" : "rows"}`);
+            bump();
+          }}>Apply all rules to past transactions</Button>
+          {allStatus && <span className="text-sm" role="status">{allStatus}</span>}
+        </div>
       )}
       {rules.length > 0 && (
       <Table className="text-sm" aria-label="Rules list">
