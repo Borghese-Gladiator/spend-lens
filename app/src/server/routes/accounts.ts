@@ -20,10 +20,7 @@ const MergeIn = z.object({ into_id: z.number().int() });
 
 export const accountRoutes: Route[] = [
   route({
-    method: "POST",
-    path: "accounts",
-    summary: "Make a manual account",
-    tag: "accounts",
+    method: "POST", path: "accounts", tag: "accounts", summary: "Make a manual account",
     body: AccountIn,
     handler: async ({ db }, { body: b }) => ({
       id: await scalar(
@@ -35,10 +32,7 @@ export const accountRoutes: Route[] = [
     }),
   }),
   route({
-    method: "PATCH",
-    path: "accounts/:id",
-    summary: "Change an account",
-    tag: "accounts",
+    method: "PATCH", path: "accounts/:id", tag: "accounts", summary: "Change an account",
     body: AccountPatch,
     handler: async ({ db }, { params, body }) => {
       const fields = Object.entries(body).filter(([k, v]) => v !== undefined && (v !== null || k === "history_cutover"));
@@ -51,10 +45,8 @@ export const accountRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "accounts/:id/merge",
+    method: "POST", path: "accounts/:id/merge", tag: "accounts",
     summary: "Move the transactions of an account into another account",
-    tag: "accounts",
     body: MergeIn,
     handler: async ({ db }, { params, body: { into_id } }) => {
       const from = id(params[0]);
@@ -77,10 +69,7 @@ export const accountRoutes: Route[] = [
     },
   }),
   route({
-    method: "DELETE",
-    path: "accounts/:id",
-    summary: "Delete an account",
-    tag: "accounts",
+    method: "DELETE", path: "accounts/:id", tag: "accounts", summary: "Delete an account",
     handler: async ({ db }, { params }) => {
       await db.query("DELETE FROM accounts WHERE id = ?", [id(params[0])]);
       return { ok: true };

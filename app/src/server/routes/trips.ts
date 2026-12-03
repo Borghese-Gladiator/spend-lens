@@ -15,10 +15,7 @@ const TripLinkIn = z.object({ transaction_id: z.number().int(), amount: z.number
 
 export const tripRoutes: Route[] = [
   route({
-    method: "POST",
-    path: "trips",
-    summary: "Make a trip",
-    tag: "trips",
+    method: "POST", path: "trips", tag: "trips", summary: "Make a trip",
     body: TripIn,
     handler: async ({ db }, { body: b }) => ({
       id: await scalar(db, "INSERT INTO trips (name, start_date, end_date) VALUES (?, ?, ?) RETURNING id", [
@@ -29,10 +26,7 @@ export const tripRoutes: Route[] = [
     }),
   }),
   route({
-    method: "GET",
-    path: "trips",
-    summary: "List the trips with their totals",
-    tag: "trips",
+    method: "GET", path: "trips", tag: "trips", summary: "List the trips with their totals",
     handler: async ({ db }) =>
       db.query(
         `SELECT t.*, (SELECT COUNT(*) FROM trip_transactions l WHERE l.trip_id = t.id) AS link_count,
@@ -42,10 +36,7 @@ export const tripRoutes: Route[] = [
       ),
   }),
   route({
-    method: "PATCH",
-    path: "trips/:id",
-    summary: "Change a trip",
-    tag: "trips",
+    method: "PATCH", path: "trips/:id", tag: "trips", summary: "Change a trip",
     body: TripPatch,
     handler: async ({ db }, { params, body }) => {
       const fields = Object.entries(body).filter(([k, v]) => v !== undefined && (v !== null || k !== "name"));
@@ -58,20 +49,14 @@ export const tripRoutes: Route[] = [
     },
   }),
   route({
-    method: "DELETE",
-    path: "trips/:id",
-    summary: "Delete a trip",
-    tag: "trips",
+    method: "DELETE", path: "trips/:id", tag: "trips", summary: "Delete a trip",
     handler: async ({ db }, { params }) => {
       await db.query("DELETE FROM trips WHERE id = ?", [id(params[0])]);
       return { ok: true };
     },
   }),
   route({
-    method: "POST",
-    path: "trips/:id/transactions",
-    summary: "Link a transaction to a trip",
-    tag: "trips",
+    method: "POST", path: "trips/:id/transactions", tag: "trips", summary: "Link a transaction to a trip",
     body: TripLinkIn,
     handler: async ({ db }, { params, body: b }) => {
       const tripId = id(params[0]);
@@ -89,10 +74,7 @@ export const tripRoutes: Route[] = [
     },
   }),
   route({
-    method: "GET",
-    path: "trips/:id/transactions",
-    summary: "List the transactions of a trip",
-    tag: "trips",
+    method: "GET", path: "trips/:id/transactions", tag: "trips", summary: "List the transactions of a trip",
     handler: async ({ db }, { params }) =>
       db.query(
         `SELECT r.* FROM reportable r JOIN trip_transactions l ON l.transaction_id = r.id
@@ -101,10 +83,7 @@ export const tripRoutes: Route[] = [
       ),
   }),
   route({
-    method: "GET",
-    path: "trips/:id/suggestions",
-    summary: "Suggest transactions for a trip",
-    tag: "trips",
+    method: "GET", path: "trips/:id/suggestions", tag: "trips", summary: "Suggest transactions for a trip",
     handler: async ({ db }, { params }) => {
       const out = await suggestForTrip(db, id(params[0]));
       if (!out) throw new HttpError(404, "trip not found");
@@ -112,10 +91,7 @@ export const tripRoutes: Route[] = [
     },
   }),
   route({
-    method: "DELETE",
-    path: "trips/:id/transactions/:id",
-    summary: "Remove a transaction from a trip",
-    tag: "trips",
+    method: "DELETE", path: "trips/:id/transactions/:id", tag: "trips", summary: "Remove a transaction from a trip",
     handler: async ({ db }, { params }) => {
       await db.query("DELETE FROM trip_transactions WHERE trip_id = ? AND transaction_id = ?", [id(params[0]), id(params[1])]);
       return { ok: true };

@@ -63,10 +63,7 @@ function txnWhere(body: z.infer<typeof TxnSearch>): [string, unknown[]] {
 
 export const transactionRoutes: Route[] = [
   route({
-    method: "POST",
-    path: "transactions/search",
-    summary: "Search transactions, one page at a time",
-    tag: "transactions",
+    method: "POST", path: "transactions/search", tag: "transactions", summary: "Search transactions, one page at a time",
     body: TxnSearch,
     handler: async ({ db }, { body: b }) => {
       const [where, params] = txnWhere(b);
@@ -105,10 +102,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "transactions/export",
-    summary: "Export the matching transactions as CSV",
-    tag: "transactions",
+    method: "POST", path: "transactions/export", tag: "transactions", summary: "Export the matching transactions as CSV",
     body: TxnSearch,
     handler: async ({ db }, { body }) => {
       const [where, params] = txnWhere(body);
@@ -130,10 +124,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "transactions/bulk",
-    summary: "Change many transactions at one time",
-    tag: "transactions",
+    method: "POST", path: "transactions/bulk", tag: "transactions", summary: "Change many transactions at one time",
     body: BulkPatch,
     handler: async ({ db }, { body: b }) => {
       await patchTxns(db, b.ids, b.patch);
@@ -141,10 +132,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "GET",
-    path: "transactions/:id",
-    summary: "Get one transaction and its split parts",
-    tag: "transactions",
+    method: "GET", path: "transactions/:id", tag: "transactions", summary: "Get one transaction and its split parts",
     handler: async ({ db }, { params }) => {
       const tid = id(params[0]);
       const found = await one(
@@ -159,10 +147,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "GET",
-    path: "transactions/:id/history",
-    summary: "List the changes to one transaction",
-    tag: "transactions",
+    method: "GET", path: "transactions/:id/history", tag: "transactions", summary: "List the changes to one transaction",
     handler: async ({ db }, { params }) =>
       db.query(
         `SELECT h.id, h.source, h.rule_id, h.field, h.old_value, h.new_value, h.created_at
@@ -171,10 +156,7 @@ export const transactionRoutes: Route[] = [
       ),
   }),
   route({
-    method: "POST",
-    path: "transactions",
-    summary: "Add a manual transaction",
-    tag: "transactions",
+    method: "POST", path: "transactions", tag: "transactions", summary: "Add a manual transaction",
     body: TxnIn,
     handler: async ({ db }, { body: b }) => {
       return {
@@ -201,10 +183,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "PATCH",
-    path: "transactions/:id",
-    summary: "Change one transaction",
-    tag: "transactions",
+    method: "PATCH", path: "transactions/:id", tag: "transactions", summary: "Change one transaction",
     body: TxnPatch,
     handler: async ({ db }, { params, body }) => {
       await patchTxns(db, [id(params[0])], body);
@@ -212,10 +191,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "DELETE",
-    path: "transactions/:id",
-    summary: "Delete a manual or CSV transaction",
-    tag: "transactions",
+    method: "DELETE", path: "transactions/:id", tag: "transactions", summary: "Delete a manual or CSV transaction",
     handler: async ({ db }, { params }) => {
       const tid = id(params[0]);
       if ((await scalar(db, "SELECT source FROM transactions WHERE id = ?", [tid])) === "plaid")
@@ -227,10 +203,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "PUT",
-    path: "transactions/:id/split",
-    summary: "Split a transaction into parts",
-    tag: "transactions",
+    method: "PUT", path: "transactions/:id/split", tag: "transactions", summary: "Split a transaction into parts",
     body: SplitIn,
     handler: async ({ db }, { params, body: { parts } }) => {
       const tid = id(params[0]);
@@ -264,10 +237,7 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "DELETE",
-    path: "transactions/:id/split",
-    summary: "Remove the split of a transaction",
-    tag: "transactions",
+    method: "DELETE", path: "transactions/:id/split", tag: "transactions", summary: "Remove the split of a transaction",
     handler: async ({ db }, { params }) => {
       const rows = await db.query("DELETE FROM transactions WHERE parent_id = ? RETURNING id", [id(params[0])]);
       return { removed: rows.length };

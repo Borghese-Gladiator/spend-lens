@@ -10,18 +10,12 @@ const DisconnectQuery = z.object({ data: z.enum(["keep", "delete"]).optional() }
 
 export const plaidRoutes: Route[] = [
   route({
-    method: "GET",
-    path: "plaid/items",
-    summary: "List the bank connections",
-    tag: "plaid",
+    method: "GET", path: "plaid/items", tag: "plaid", summary: "List the bank connections",
     handler: async ({ db }) =>
       db.query("SELECT id, item_id, institution, status, error, created_at, last_synced_at FROM plaid_items ORDER BY id"),
   }),
   route({
-    method: "POST",
-    path: "plaid/link-token",
-    summary: "Make a Plaid Link token for a new connection",
-    tag: "plaid",
+    method: "POST", path: "plaid/link-token", tag: "plaid", summary: "Make a Plaid Link token for a new connection",
     handler: async (ctx) => {
       try {
         return { link_token: await plaid.createLinkToken(ctx.plaid) };
@@ -31,10 +25,8 @@ export const plaidRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "plaid/exchange",
+    method: "POST", path: "plaid/exchange", tag: "plaid",
     summary: "Save a new connection from a Plaid public token, then sync it",
-    tag: "plaid",
     body: PublicTokenIn,
     handler: async (ctx, { body: b }) => {
       try {
@@ -46,10 +38,7 @@ export const plaidRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "plaid/items/:id/sync",
-    summary: "Sync one connection",
-    tag: "plaid",
+    method: "POST", path: "plaid/items/:id/sync", tag: "plaid", summary: "Sync one connection",
     handler: async (ctx, { params }) => {
       try {
         return await plaid.syncItem(ctx.db, ctx.plaid, id(params[0]));
@@ -59,10 +48,8 @@ export const plaidRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "plaid/items/:id/link-token",
+    method: "POST", path: "plaid/items/:id/link-token", tag: "plaid",
     summary: "Make a Plaid Link token to reconnect a connection",
-    tag: "plaid",
     handler: async (ctx, { params }) => {
       let token: string | null;
       try {
@@ -75,20 +62,15 @@ export const plaidRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "plaid/items/:id/reconnected",
-    summary: "Mark a connection as reconnected",
-    tag: "plaid",
+    method: "POST", path: "plaid/items/:id/reconnected", tag: "plaid", summary: "Mark a connection as reconnected",
     handler: async ({ db }, { params }) => {
       if (!(await plaid.markReconnected(db, id(params[0])))) throw new HttpError(404, "connection not found");
       return { ok: true };
     },
   }),
   route({
-    method: "DELETE",
-    path: "plaid/items/:id",
+    method: "DELETE", path: "plaid/items/:id", tag: "plaid",
     summary: "Disconnect a connection, and delete its data when data=delete",
-    tag: "plaid",
     query: DisconnectQuery,
     handler: async (ctx, { params, query }) => {
       const out = await plaid.disconnectItem(ctx.db, ctx.plaid, id(params[0]), query.data === "delete");
@@ -97,17 +79,11 @@ export const plaidRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "plaid/sync-all",
-    summary: "Sync every connection",
-    tag: "plaid",
+    method: "POST", path: "plaid/sync-all", tag: "plaid", summary: "Sync every connection",
     handler: async (ctx) => syncAll(ctx),
   }),
   route({
-    method: "PATCH",
-    path: "plaid/items/:id",
-    summary: "Rename the institution of a connection",
-    tag: "plaid",
+    method: "PATCH", path: "plaid/items/:id", tag: "plaid", summary: "Rename the institution of a connection",
     body: ItemPatch,
     handler: async ({ db }, { params, body: b }) => {
       const itemId = id(params[0]);

@@ -5,10 +5,7 @@ import { id, route, type Route } from "./shared";
 
 export const ruleRoutes: Route[] = [
   route({
-    method: "GET",
-    path: "rules",
-    summary: "List the rules",
-    tag: "rules",
+    method: "GET", path: "rules", tag: "rules", summary: "List the rules",
     handler: async ({ db }) =>
       db.query(
         `SELECT r.*, a.name AS account, c.name AS category FROM rules r
@@ -17,18 +14,12 @@ export const ruleRoutes: Route[] = [
       ),
   }),
   route({
-    method: "POST",
-    path: "rules",
-    summary: "Make a rule",
-    tag: "rules",
+    method: "POST", path: "rules", tag: "rules", summary: "Make a rule",
     body: RuleIn,
     handler: async ({ db }, { body }) => ({ id: await createRule(db, body) }),
   }),
   route({
-    method: "PUT",
-    path: "rules/:id",
-    summary: "Replace a rule",
-    tag: "rules",
+    method: "PUT", path: "rules/:id", tag: "rules", summary: "Replace a rule",
     body: RuleIn,
     handler: async ({ db }, { params, body }) => {
       if (!(await updateRule(db, id(params[0]), body))) throw new HttpError(404, "rule not found");
@@ -36,20 +27,14 @@ export const ruleRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST",
-    path: "rules/:id/preview",
-    summary: "List the transactions that a rule matches",
-    tag: "rules",
+    method: "POST", path: "rules/:id/preview", tag: "rules", summary: "List the transactions that a rule matches",
     handler: async ({ db }, { params }) => {
       const rows = await previewRule(db, id(params[0]));
       return { count: rows.length, items: rows };
     },
   }),
   route({
-    method: "POST",
-    path: "rules/:id/apply",
-    summary: "Apply a rule to the matching transactions",
-    tag: "rules",
+    method: "POST", path: "rules/:id/apply", tag: "rules", summary: "Apply a rule to the matching transactions",
     handler: async ({ db }, { params }) => {
       const rid = id(params[0]);
       if (!(await one(db, "SELECT 1 FROM rules WHERE id = ?", [rid]))) throw new HttpError(404, "rule not found");
@@ -57,10 +42,7 @@ export const ruleRoutes: Route[] = [
     },
   }),
   route({
-    method: "DELETE",
-    path: "rules/:id",
-    summary: "Delete a rule",
-    tag: "rules",
+    method: "DELETE", path: "rules/:id", tag: "rules", summary: "Delete a rule",
     handler: async ({ db }, { params }) => {
       await db.query("DELETE FROM rules WHERE id = ?", [id(params[0])]);
       return { ok: true };
