@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle, StickyNote } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { cn } from "@/lib/utils";
 
@@ -203,6 +204,16 @@ export function TransactionTable({
           <TableCell key={c} className="font-medium">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate" title={t.merchant}>{t.merchant}</span>
+              {t.notes && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type="button" aria-label="Note" className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground">
+                      <StickyNote className="size-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t.notes}</TooltipContent>
+                </Tooltip>
+              )}
               {t.is_pending && <Badge variant="outline" className={LABEL}>pending</Badge>}
               {t.txn_type === "transfer" && <Badge variant="outline" className={LABEL}>transfer</Badge>}
             </div>
