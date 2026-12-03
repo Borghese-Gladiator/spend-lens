@@ -44,6 +44,7 @@ export function Analysis() {
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
       <Toolbar>
+        <span className="text-sm text-subtle-foreground tabular-nums">{start} → {end}</span>
         <Pick
           aria-label="Date range"
           className="w-auto max-w-full"
@@ -54,7 +55,6 @@ export function Analysis() {
         {preset === "custom" && (
           <DateRange label="Custom range" start={custom[0]} end={custom[1]} onChange={(a, b) => setCustom([a, b])} />
         )}
-        <span className="text-sm text-subtle-foreground tabular-nums">{start} → {end}</span>
       </Toolbar>
       <LoadState loading={loading && !data} error={error} empty={meta?.date_bounds.start == null} />
       {data && (

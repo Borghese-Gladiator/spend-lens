@@ -249,10 +249,10 @@ export function TransactionTable({
                 onDrop={() => move(c)}
                 onDragEnd={() => setDragging(null)}
                 aria-sort={active ? (sort.desc ? "descending" : "ascending") : undefined}
-                className={cn("cursor-grab select-none", col.right && "text-right", dragging === c && "opacity-40")}
+                className={cn("h-11 cursor-grab text-base select-none", col.sort && onSort && "p-0", col.right && "text-right", dragging === c && "opacity-40")}
               >
                 {col.sort && onSort ? (
-                  <button type="button" className={cn("inline-flex items-center gap-1 uppercase hover:text-foreground", active && "text-foreground")} onClick={() => onSort(col.sort!)}>
+                  <button type="button" className={cn("inline-flex size-full items-center gap-1 px-2 uppercase hover:text-foreground", col.right && "justify-end", active && "text-foreground")} onClick={() => onSort(col.sort!)}>
                     {col.label}
                     {active ? (sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />) : <ArrowUpDown className="size-3 opacity-40" />}
                   </button>
@@ -358,10 +358,13 @@ export function useMeta() {
   return { meta, reloadMeta };
 }
 
-export function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+export function Section({ title, children, id, action }: { title: string; children: React.ReactNode; id?: string; action?: React.ReactNode }) {
   return (
     <section aria-labelledby={id} className="min-w-0 rounded-md bg-card text-card-foreground">
-      <h2 id={id} className="px-4 pt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h2>
+      <div className="flex items-center justify-between gap-2 pr-2">
+        <h2 id={id} className="px-4 pt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h2>
+        {action}
+      </div>
       <div className="p-4">{children}</div>
     </section>
   );
