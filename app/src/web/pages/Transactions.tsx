@@ -1,27 +1,42 @@
 import { Download, MoreHorizontal, Plus, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Field, Pick } from "@/components/pick";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import type { Filters, Txn } from "../api";
+import type { Filters, Meta, Txn } from "../api";
 import { api, runQuery } from "../api";
 import { DateRangePicker } from "../DateRangePicker";
 import { dimValue, iso, money, money2 } from "../format";
-import { LoadState, NUM, Section, TransactionTable, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, TransactionTable, useApp, useAsync, useConfirm } from "../shared";
 
 const PAGE = 100;
 const NO_FLAGS = { uncategorized: false, unreviewed: false, pending: false };
 const BASE_FILTERS: Filters = { include_pending: true, include_excluded_categories: true };
+const TYPES = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+  { value: "adjustment", label: "Adjustment" },
+];
+type BulkField = { key: string; label: string; options?: (meta: Meta | null) => { value: string; label: string }[]; patch: (v: string) => Record<string, unknown> };
+const BULK_FIELDS: BulkField[] = [
+  { key: "category", label: "Category", options: (m) => (m?.categories ?? []).map((c) => ({ value: String(c.id), label: c.name })), patch: (v) => ({ category_id: Number(v) }) },
+  { key: "type", label: "Type", options: () => TYPES, patch: (v) => ({ type: v }) },
+  { key: "tags", label: "Tags (comma separated)", patch: (v) => ({ tags: v.split(",").map((x) => x.trim()).filter(Boolean) }) },
+  { key: "reviewed", label: "Reviewed", options: () => [{ value: "yes", label: "Reviewed" }, { value: "no", label: "Not reviewed" }], patch: (v) => ({ reviewed: v === "yes" }) },
+];
 const CHIPS = [
   ["uncategorized", "Uncategorized"],
   ["unreviewed", "Unreviewed"],
@@ -48,7 +63,8 @@ export function Transactions() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [adding, setAdding] = useState(false);
   const [dupes, setDupes] = useState(false);
-  const [bulkCat, setBulkCat] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [showFilters, setShowFilters] = useState(() => params.has("category"));
 
   const page = cursors.length;
@@ -79,11 +95,20 @@ export function Transactions() {
     next.has(id) ? next.delete(id) : next.add(id);
     setSelected(next);
   };
-  const bulk = async (patch: Record<string, unknown>) => {
-    await api("/transactions/bulk", { ids: [...selected], patch });
-    setSelected(new Set());
-    bump();
+  const bulk = async (path: string, extra: Record<string, unknown> = {}) => {
+    try {
+      await api(path, { ids: [...selected], ...extra });
+      setSelected(new Set());
+      bump();
+    } catch (ex) {
+      toast.error((ex as Error).message);
+    }
   };
+  const remove = async () => {
+    if (await confirm(`Delete ${selected.size} transactions?`, "Split parts of these transactions are deleted too. You cannot undo this.")) await bulk("/transactions/bulk-delete");
+  };
+  const picked = data?.items.filter((t) => selected.has(t.id)) ?? [];
+  const pickedSum = picked.reduce((n, t) => n + t.amount, 0);
   const exportCsv = async () => {
     const res = await fetch("/api/transactions/export", {
       method: "POST",
@@ -161,12 +186,7 @@ export function Transactions() {
               placeholder="All types"
               clearable
               className="w-36"
-              data={[
-                { value: "expense", label: "Expense" },
-                { value: "income", label: "Income" },
-                { value: "transfer", label: "Transfer" },
-                { value: "adjustment", label: "Adjustment" },
-              ]}
+              data={TYPES}
               value={filters.types?.[0] ?? null}
               onChange={(v) => setF({ types: v ? [v] : [] })}
             />
@@ -188,15 +208,22 @@ export function Transactions() {
         </div>
       )}
       {selected.size > 0 && (
-        <div role="toolbar" aria-label="Bulk actions" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border bg-popover p-2 pl-4 text-popover-foreground shadow-lg">
-          <span className="font-semibold">{selected.size} selected</span>
-          <Pick aria-label="Set category" placeholder="Set category…" className="w-48" data={categoryData} value={bulkCat} onChange={setBulkCat} />
-          <Button size="sm" disabled={!bulkCat} onClick={() => bulk({ category_id: Number(bulkCat) })}>Apply</Button>
-          <Button size="sm" variant="outline" onClick={() => bulk({ reviewed: true })}>Mark reviewed</Button>
-          <Button size="sm" variant="outline" onClick={() => bulk({ type: "transfer" })}>Mark as transfer</Button>
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
-        </div>
+        <section aria-labelledby="selected-title" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-md bg-card p-4">
+          <h2 id="selected-title" className="w-full text-xs font-medium tracking-wider text-muted-foreground uppercase">Selected transactions</h2>
+          <dl className="flex gap-6 text-sm">
+            <div><dt className="text-muted-foreground">Selected total</dt><dd className={cn("text-base font-semibold", NUM)}>{money2(pickedSum)}</dd></div>
+            <div><dt className="text-muted-foreground">Average amount</dt><dd className={cn("text-base font-semibold", NUM)}>{money2(picked.length ? pickedSum / picked.length : 0)}</dd></div>
+          </dl>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => bulk("/transactions/bulk", { patch: { reviewed: true } })}>Mark reviewed ({selected.size})</Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Bulk edit ({selected.size})</Button>
+            <Button size="sm" variant="destructive" onClick={remove}>Delete ({selected.size})</Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Deselect all</Button>
+          </div>
+        </section>
       )}
+      {editing && <BulkEdit count={selected.size} onClose={() => setEditing(false)} onApply={async (patch) => { await bulk("/transactions/bulk", { patch }); setEditing(false); }} />}
+      {confirmDialog}
       <LoadState loading={loading && !data} error={error} empty={data?.total === 0} />
       {data && data.items.length > 0 && (
         <div className="rounded-md bg-card">
@@ -215,6 +242,37 @@ export function Transactions() {
       </div>
       {summaryMonth && <MonthSummary month={summaryMonth} />}
     </div>
+  );
+}
+
+function BulkEdit({ count, onClose, onApply }: { count: number; onClose: () => void; onApply: (patch: Record<string, unknown>) => Promise<void> }) {
+  const { meta } = useApp();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const patch = Object.assign({}, ...BULK_FIELDS.filter((f) => values[f.key]).map((f) => f.patch(values[f.key])));
+  const set = (key: string, v: string | null) => setValues({ ...values, [key]: v ?? "" });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit {count} transactions</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-3">
+          {BULK_FIELDS.map((f) =>
+            f.options ? (
+              <Pick key={f.key} label={f.label} placeholder="No change" clearable data={f.options(meta)} value={values[f.key] || null} onChange={(v) => set(f.key, v)} />
+            ) : (
+              <Field key={f.key} label={f.label}>
+                {(id) => <Input id={id} placeholder="No change" value={values[f.key] ?? ""} onChange={(e) => set(f.key, e.target.value)} />}
+              </Field>
+            ),
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={Object.keys(patch).length === 0} onClick={() => onApply(patch)}>Apply</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

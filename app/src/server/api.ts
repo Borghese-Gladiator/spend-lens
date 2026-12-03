@@ -94,7 +94,8 @@ const SplitIn = z.object({
     .min(2)
     .max(50),
 });
-const BulkPatch = z.object({ ids: z.array(z.number().int()).min(1).max(5000), patch: TxnPatch });
+const BulkIds = z.object({ ids: z.array(z.number().int()).min(1).max(5000) });
+const BulkPatch = BulkIds.extend({ patch: TxnPatch });
 const SavedQueryIn = z.object({ name: z.string().min(1).max(120), query: AnalyticsQuerySchema });
 const AccountIn = z.object({
   name: z.string().min(1),
@@ -379,6 +380,23 @@ const ROUTES: [string, string, Handler][] = [
       const b = BulkPatch.parse(body);
       await patchTxns(db, b.ids, b.patch);
       return { updated: b.ids.length };
+    },
+  ],
+  [
+    "POST",
+    "transactions/bulk-delete",
+    async ({ db }, { body }) => {
+      const { ids } = BulkIds.parse(body);
+      const bad = await one<{ plaid: number; part: number }>(
+        db,
+        `SELECT COUNT(*) FILTER (WHERE source = 'plaid') AS plaid, COUNT(*) FILTER (WHERE parent_id IS NOT NULL) AS part
+         FROM transactions WHERE id = ANY(?::bigint[])`,
+        [ids],
+      );
+      if (Number(bad!.plaid)) throw new HttpError(409, "bank transactions come back on sync; set type to adjustment instead");
+      if (Number(bad!.part)) throw new HttpError(409, "a selected row is one part of a split. Remove the split instead");
+      const rows = await db.query("DELETE FROM transactions WHERE id = ANY(?::bigint[]) OR parent_id = ANY(?::bigint[]) RETURNING id", [ids, ids]);
+      return { deleted: rows.length };
     },
   ],
   [
