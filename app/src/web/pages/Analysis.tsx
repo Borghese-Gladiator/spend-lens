@@ -29,10 +29,10 @@ export function Analysis() {
   const range = preset === "custom" ? { start: custom[0], end: custom[1] } : presetRange(preset);
   const start = range.start ?? meta?.date_bounds.start ?? "2000-01-01";
   const end = range.end ?? meta?.date_bounds.end ?? iso(new Date());
+  const allTime = preset === "all";
 
   const { data, error, loading } = useAsync(async () => {
-    const [trend, cats, merchants, change] = await Promise.all([
-      runQuery({ ...base("spending", start, end), compare: "none", dimensions: ["month"],
+    const [trend, cats, merchants, change] = await Promise.all([      runQuery({ ...base("spending", start, end), compare: "none", dimensions: ["month"],
         filters: { start: iso(new Date(new Date(end).getFullYear(), new Date(end).getMonth() - 11, 1)), end } }),
       runQuery(base("spending", start, end, { compare: "none", dimensions: ["category"], limit: 12 })),
       runQuery(base("spending", start, end, { compare: "none", dimensions: ["merchant"], limit: 10 })),
@@ -60,7 +60,7 @@ export function Analysis() {
       {data && (
         <>
           <div className="flex flex-wrap gap-4">
-            {([["Current period", data.change.totals?.current, `${start} → ${end}`], ["Previous period", data.change.totals?.previous, data.change.compare_range && `${data.change.compare_range.start} → ${data.change.compare_range.end}`]] as const).map(([label, value, dates]) => (
+            {([["Current period", data.change.totals?.current, `${start} → ${end}`], ["Previous period", data.change.totals?.previous, data.change.compare_range && `${data.change.compare_range.start} → ${data.change.compare_range.end}`]] as const).slice(0, allTime ? 1 : 2).map(([label, value, dates]) => (
               <div key={label} aria-label={label} className="min-w-0 rounded-md bg-card p-4">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
                 <p className={cn("text-3xl font-semibold", NUM)}>{money(Number(value ?? 0))}</p>
@@ -93,9 +93,11 @@ export function Analysis() {
                 }}
               />
             </Section>
-            <Section title="What changed vs the previous period">
-              <ChangeTable result={data.change} onPick={(cat) => openDrill({ title: `${cat} · this period`, query: base("spending", start, end, { dimensions: ["category"] }), values: { category: cat } })} />
-            </Section>
+            {!allTime && (
+              <Section title="What changed vs the previous period">
+                <ChangeTable result={data.change} onPick={(cat) => openDrill({ title: `${cat} · this period`, query: base("spending", start, end, { dimensions: ["category"] }), values: { category: cat } })} />
+              </Section>
+            )}
             <Section title="Top merchants">
               <Chart
                 rows={data.merchants.rows}

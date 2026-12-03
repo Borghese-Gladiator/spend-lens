@@ -1,6 +1,7 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle, Maximize2, Minimize2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+import { DateRange, Pick, Segmented } from "@/components/pick";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,15 +9,17 @@ import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { cn } from "@/lib/utils";
 
-import type { Drill, Meta, Txn } from "./api";
+import type { Drill, Filters, Meta, Txn } from "./api";
 import { api } from "./api";
 import { date, money2 } from "./format";
+import { pivot, PIVOT_DIMS, type PivotDim } from "./pivot";
 
 interface AppCtx {
   meta: Meta | null;
@@ -290,10 +293,10 @@ export function TransactionTable({
   );
 }
 
-export function Panel({ title, subtitle, onClose, children }: { title: React.ReactNode; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+export function Panel({ title, subtitle, onClose, children, wide }: { title: React.ReactNode; subtitle?: React.ReactNode; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl">
+      <SheetContent side="right" aria-label={typeof title === "string" ? title : undefined} data-full={wide ? "" : undefined} className={cn("w-full overflow-y-auto", wide ? "sm:max-w-none" : "sm:max-w-3xl")}>
         <SheetHeader>
           <SheetTitle className="text-lg">{title}</SheetTitle>
           <SheetDescription asChild><div>{subtitle}</div></SheetDescription>
@@ -304,19 +307,51 @@ export function Panel({ title, subtitle, onClose, children }: { title: React.Rea
   );
 }
 
+const SORTS: Record<string, (t: Txn) => string | number> = {
+  date: (t) => t.date,
+  merchant: (t) => t.merchant.toLowerCase(),
+  amount: (t) => t.amount,
+  category: (t) => t.category.toLowerCase(),
+  account: (t) => t.account.toLowerCase(),
+};
+
+function sortTxns(items: Txn[], s: { sort: string; desc: boolean } | null) {
+  if (!s) return items;
+  const key = SORTS[s.sort];
+  return [...items].sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    return (x < y ? -1 : x > y ? 1 : 0) * (s.desc ? -1 : 1);
+  });
+}
+
 export function DrilldownDrawer({ drill, onClose }: { drill: Drill; onClose: () => void }) {
-  const { openTxn, version } = useApp();
+  const { openTxn, version, meta } = useApp();
   const [query, setQuery] = useState(drill.query);
-  useEffect(() => setQuery(drill.query), [drill]);
+  const [narrow, setNarrow] = useState<Filters>({});
+  const [sort, setSort] = useState<{ sort: string; desc: boolean } | null>(null);
+  const [full, setFull] = useState(false);
+  const [view, setView] = useState("table");
+  const [rowDim, setRowDim] = useState<PivotDim>("category");
+  const [colDim, setColDim] = useState<PivotDim>("month");
+  useEffect(() => {
+    setQuery(drill.query);
+    setNarrow({});
+  }, [drill]);
+  const merged = { ...query, filters: { ...query.filters, ...Object.fromEntries(Object.entries(narrow).filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length))) } };
   const { data, error, loading } = useAsync(
     () =>
       api<{ transactions: Txn[]; total: number; count: number }>("/analytics/drilldown", {
-        query,
+        query: merged,
         values: drill.values,
         use_compare_range: drill.use_compare_range ?? false,
+        limit: 5000,
       }),
-    [JSON.stringify(query), JSON.stringify(drill.values), drill.use_compare_range, version],
+    [JSON.stringify(merged), JSON.stringify(drill.values), drill.use_compare_range, version],
   );
+  const onSort = (column: string) =>
+    setSort((cur) => (cur?.sort === column ? { sort: column, desc: !cur.desc } : { sort: column, desc: column === "date" }));
+  const items = sortTxns(data?.transactions ?? [], sort);
+  const dimData = Object.entries(PIVOT_DIMS).map(([value, d]) => ({ value, label: d.label }));
   const onExclude = drill.onExclude
     ? (id: number) => {
         drill.onExclude!(id);
@@ -328,11 +363,33 @@ export function DrilldownDrawer({ drill, onClose }: { drill: Drill; onClose: () 
       title={drill.title}
       subtitle={data && <>{data.count} transactions · {money2(data.total)}</>}
       onClose={onClose}
+      wide={full}
     >
-      <LoadState loading={loading} error={error} empty={data?.count === 0} />
-      {data && data.count > 0 && (
+      <div role="toolbar" aria-label="Drill filters" className="mb-3 flex flex-wrap items-end gap-2">
+        <Input placeholder="Search" aria-label="Search" className="w-48" value={narrow.search ?? ""} onChange={(e) => setNarrow({ ...narrow, search: e.target.value })} />
+        <DateRange label="Dates" start={narrow.start ?? null} end={narrow.end ?? null} onChange={(s, e) => setNarrow({ ...narrow, start: s, end: e })} />
+        <Pick aria-label="Category" placeholder="All categories" clearable className="w-40" data={(meta?.categories ?? []).map((c) => ({ value: String(c.id), label: c.name }))} value={narrow.category_ids?.[0] != null ? String(narrow.category_ids[0]) : null} onChange={(v) => setNarrow({ ...narrow, category_ids: v ? [Number(v)] : [] })} />
+        <Pick aria-label="Account" placeholder="All accounts" clearable className="w-40" data={(meta?.accounts ?? []).map((a) => ({ value: String(a.id), label: a.name }))} value={narrow.account_ids?.[0] != null ? String(narrow.account_ids[0]) : null} onChange={(v) => setNarrow({ ...narrow, account_ids: v ? [Number(v)] : [] })} />
+        <Segmented label="View" value={view} onChange={setView} data={[{ value: "table", label: "Table" }, { value: "pivot", label: "Pivot" }]} />
+        <Button variant="outline" size="icon" className="ml-auto" aria-label={full ? "Exit full screen" : "Full screen"} aria-pressed={full} onClick={() => setFull(!full)}>
+          {full ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+      </div>
+      <LoadState loading={loading && !data} error={error} empty={data?.count === 0} />
+      {data && data.count > 0 && view === "pivot" && (
+        <div className="grid gap-3">
+          <div className="flex flex-wrap gap-2">
+            <Pick label="Rows" className="w-40" data={dimData} value={rowDim} onChange={(v) => v && setRowDim(v as PivotDim)} />
+            <Pick label="Columns" className="w-40" data={dimData} value={colDim} onChange={(v) => v && setColDim(v as PivotDim)} />
+          </div>
+          <PivotTable items={data.transactions} rowDim={rowDim} colDim={colDim} />
+        </div>
+      )}
+      {data && data.count > 0 && view === "table" && (
         <TransactionTable
-          items={data.transactions}
+          items={items}
+          sort={sort ?? undefined}
+          onSort={onSort}
           onRowClick={(t) => openTxn(t.id)}
           extra={
             onExclude
@@ -346,6 +403,35 @@ export function DrilldownDrawer({ drill, onClose }: { drill: Drill; onClose: () 
         />
       )}
     </Panel>
+  );
+}
+
+function PivotTable({ items, rowDim, colDim }: { items: Txn[]; rowDim: PivotDim; colDim: PivotDim }) {
+  const p = pivot(items, rowDim, colDim);
+  return (
+    <Table aria-label="Pivot table" className="text-sm">
+      <TableHeader>
+        <TableRow>
+          <TableHead>{PIVOT_DIMS[rowDim].label}</TableHead>
+          {p.cols.map((c) => <TableHead key={c} className="text-right">{c}</TableHead>)}
+          <TableHead className="text-right">Total</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {p.rows.map((r) => (
+          <TableRow key={r}>
+            <TableCell className="max-w-56 truncate" title={r}>{r}</TableCell>
+            {p.cols.map((c) => <TableCell key={c} className={cn("text-right", NUM)}>{p.cell(r, c) ? money2(p.cell(r, c)) : "—"}</TableCell>)}
+            <TableCell className={cn("text-right font-medium", NUM)}>{money2(p.rowTotal(r))}</TableCell>
+          </TableRow>
+        ))}
+        <TableRow className="font-medium">
+          <TableCell>Total</TableCell>
+          {p.cols.map((c) => <TableCell key={c} className={cn("text-right", NUM)}>{money2(p.colTotal(c))}</TableCell>)}
+          <TableCell aria-label="Grand total" className={cn("text-right", NUM)}>{money2(p.total)}</TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
   );
 }
 
