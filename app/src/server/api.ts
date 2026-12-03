@@ -13,6 +13,7 @@ import {
 import { hasLiveAsk, hasLivePlaid, mockAsk, mockFetch, mockSettings, routedFetch, seedIfEmpty } from "./mock";
 import { loadSettings, type Settings } from "./config";
 import { ask } from "./ask";
+import { login } from "../auth";
 import { tooMany } from "./limit";
 import { CsvImportSchema, importCsv } from "./csv";
 import { one, openDb, scalar, type Db, type Row } from "./db";
@@ -256,6 +257,7 @@ const ROUTES: [string, string, Handler][] = [
       };
     },
   ],
+  ["POST", "login", async ({ db }, { body, req }) => login(db, req, body)],
   ["POST", "analytics/query", async ({ db }, { body }) => runQuery(db, AnalyticsQuerySchema.parse(body ?? {}))],
   ["POST", "analytics/drilldown", async ({ db }, { body }) => drilldown(db, DrilldownSchema.parse(body))],
   [
@@ -264,7 +266,7 @@ const ROUTES: [string, string, Handler][] = [
     async ({ db, settings }, { body }) => {
       const { question } = AskRequest.parse(body);
       if (!settings.anthropicApiKey) throw new HttpError(503, "set ANTHROPIC_API_KEY to use Ask");
-      if (hasLiveAsk(settings) && tooMany("ask", ASK_PER_HOUR, 3_600_000))
+      if (hasLiveAsk(settings) && (await tooMany(db, "ask", ASK_PER_HOUR, 3_600_000)))
         throw new HttpError(429, `Ask is limited to ${ASK_PER_HOUR} questions an hour. Try again later.`);
       try {
         return hasLiveAsk(settings) ? await ask(db, settings, question) : await mockAsk(db, question);
