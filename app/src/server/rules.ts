@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-import { one, type Db, type Row } from "./db";
+import { categoryIdFor, one, type Db, type Row } from "./db";
 import { tracked } from "./history";
 
 export const RuleIn = z.object({
@@ -81,7 +81,23 @@ export async function applyRules(db: Db, ids: number[]): Promise<void> {
     );
 }
 
-export const previewRule = (db: Db, ruleId: number): Promise<Row[]> =>
+const DEFAULT_RULES: [string, string][] = [
+  ["amazon", "Shopping"],
+  ["amzn", "Shopping"],
+];
+
+export async function seedDefaultRules(db: Db): Promise<void> {
+  await db.tx(async (t) => {
+    const done = await t.query(
+      "INSERT INTO app_settings (key, value) VALUES ('default_rules_seeded', 'true') ON CONFLICT DO NOTHING RETURNING key",
+    );
+    if (!done.length) return;
+    for (const [text, category] of DEFAULT_RULES)
+      await createRule(t, { text_contains: text, set_category_id: await categoryIdFor(t, category) });
+  });
+}
+
+export const previewRule =(db: Db, ruleId: number): Promise<Row[]> =>
   db.query(
     `SELECT t.id, t.date, t.amount, COALESCE(t.merchant, t.payee_raw) AS payee, c.name AS category
      FROM transactions t JOIN rules r ON r.id = ? LEFT JOIN categories c ON c.id = t.category_id
