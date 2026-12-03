@@ -1,12 +1,19 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
 import { HttpError, syncAll } from "../api";
 import { AnalyticsQuerySchema } from "../analytics";
+import { ask } from "../ask";
+import { CsvImportSchema, importCsv } from "../csv";
 import { one, scalar, type Db } from "../db";
 import { tracked } from "../history";
-import { hasLiveAsk } from "../mock";
-import { listMerchants, MerchantRenameIn, renameMerchants } from "../rules";
+import { tooMany } from "../limit";
+import { hasLiveAsk, mockAsk } from "../mock";
+import { listMerchants, MerchantRenameIn, renameMerchants, undoExecution } from "../rules";
 import { id, type Route } from "./shared";
+
+const ASK_PER_HOUR = 30;
+const AskRequest = z.object({ question: z.string().min(3).max(500) });
 
 const SavedQueryIn = z.object({ name: z.string().min(1).max(120), query: AnalyticsQuerySchema });
 const ResolveIn = z.object({ keep: z.number().int(), remove: z.number().int(), not_duplicate: z.boolean().default(false) });
@@ -248,4 +255,27 @@ export const setupRoutes: Route[] = [
     },
   ],
   ["GET", "cron/sync", async (ctx) => syncAll(ctx)],
+  ["POST", "import/csv", async ({ db }, { body }) => importCsv(db, CsvImportSchema.parse(body))],
+  ["POST", "rule-executions/:id/undo", async ({ db }, { params }) => {
+    const out = await undoExecution(db, id(params[0]));
+    if (!out) throw new HttpError(404, "execution not found");
+    return out;
+  }],
+  [
+    "POST",
+    "ask",
+    async ({ db, settings }, { body }) => {
+      const { question } = AskRequest.parse(body);
+      if (!settings.anthropicApiKey) throw new HttpError(503, "set ANTHROPIC_API_KEY to use Ask");
+      if (hasLiveAsk(settings) && tooMany("ask", ASK_PER_HOUR, 3_600_000))
+        throw new HttpError(429, `Ask is limited to ${ASK_PER_HOUR} questions an hour. Try again later.`);
+      try {
+        return hasLiveAsk(settings) ? await ask(db, settings, question) : await mockAsk(db, question);
+      } catch (e) {
+        if (e instanceof Anthropic.APIError || e instanceof Error)
+          throw new HttpError(502, `Ask failed: ${e.constructor.name}`);
+        throw e;
+      }
+    },
+  ],
 ];

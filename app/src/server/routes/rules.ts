@@ -1,6 +1,6 @@
 import { HttpError } from "../api";
 import { one } from "../db";
-import { applyRule, createRule, previewRule, RuleIn, undoExecution, updateRule } from "../rules";
+import { applyRule, createRule, previewRule, RuleIn, updateRule } from "../rules";
 import { id, type Route } from "./shared";
 
 export const ruleRoutes: Route[] = [
@@ -31,11 +31,6 @@ export const ruleRoutes: Route[] = [
     const rid = id(params[0]);
     if (!(await one(db, "SELECT 1 FROM rules WHERE id = ?", [rid]))) throw new HttpError(404, "rule not found");
     return applyRule(db, rid);
-  }],
-  ["POST", "rule-executions/:id/undo", async ({ db }, { params }) => {
-    const out = await undoExecution(db, id(params[0]));
-    if (!out) throw new HttpError(404, "execution not found");
-    return out;
   }],
   [
     "DELETE",

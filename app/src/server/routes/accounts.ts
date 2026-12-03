@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { HttpError } from "../api";
-import { CsvImportSchema, importCsv } from "../csv";
 import { one, scalar } from "../db";
 import { id, type Route } from "./shared";
 
@@ -80,10 +79,5 @@ export const accountRoutes: Route[] = [
       await db.query("DELETE FROM accounts WHERE id = ?", [id(params[0])]);
       return { ok: true };
     },
-  ],
-  [
-    "POST",
-    "import/csv",
-    async ({ db }, { body }) => importCsv(db, CsvImportSchema.parse(body)),
   ],
 ];
