@@ -154,6 +154,11 @@ export async function disconnectItem(
   return { plaid_removed };
 }
 
+export async function syncableItemIds(db: Db): Promise<number[]> {
+  const rows = await db.query<{ id: number }>("SELECT id FROM plaid_items WHERE status != 'reconnect' ORDER BY id");
+  return rows.map((r) => r.id);
+}
+
 export async function markReconnected(db: Db, itemPk: number): Promise<boolean> {
   const rows = await db.query("UPDATE plaid_items SET status = 'ok', error = NULL WHERE id = ? RETURNING id", [itemPk]);
   return rows.length > 0;

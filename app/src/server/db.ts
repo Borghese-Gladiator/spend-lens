@@ -213,6 +213,10 @@ export async function scalar<T = unknown>(db: Db, sql: string, params?: unknown[
   return (row ? Object.values(row)[0] : undefined) as T;
 }
 
+export async function savedResponse(db: Db, route: string, key: string): Promise<unknown> {
+  return scalar(db, "SELECT response FROM idempotency_keys WHERE route = ? AND key = ?", [route, key]);
+}
+
 async function pgliteDb(dataDir?: string): Promise<Db> {
   const { PGlite, types } = await import("@electric-sql/pglite");
   if (dataDir) await mkdir(dataDir, { recursive: true });
