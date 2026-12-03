@@ -122,7 +122,7 @@ function describe(r: Rule): [string, string] {
 }
 
 export function Rules() {
-  const { meta, bump } = useApp();
+  const { meta, bump, tour } = useApp();
   const params = useSearchParams();
   const [rules, setRules] = useState<Rule[]>([]);
   const [status, setStatus] = useState<Record<number, string>>({});
@@ -164,6 +164,8 @@ export function Rules() {
       else await api("/rules", body);
       reset();
       load();
+      bump();
+      if (!editing) tour.complete("rule");
     } catch (ex) {
       setErr((ex as Error).message);
     }
@@ -265,7 +267,7 @@ export function Rules() {
         </div>
       )}
 
-      <form onSubmit={submit}>
+      <form onSubmit={submit} data-tour="rule" className="rounded-md">
         <p className="mt-4 text-sm font-semibold">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</p>
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <Field label="Text contains" className="w-44">{(id) => <Input id={id} ref={textRef} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
@@ -404,12 +406,13 @@ export function Merchants() {
 }
 
 export function Categories() {
-  const { meta, reloadMeta, bump } = useApp();
+  const { meta, reloadMeta, bump, tour } = useApp();
   const [draft, setDraft] = useState(EMPTY);
   const [err, setErr] = useState<string | null>(null);
   const saved = async () => {
     await reloadMeta();
     bump();
+    tour.complete("categories");
   };
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
@@ -417,6 +420,7 @@ export function Categories() {
         The kind sets how a category counts. Transfer categories never count as spending or income. "Exclude" leaves a
         category out of totals by default (for example, reimbursements). A transaction type set by hand wins over the kind.
       </p>
+      <div data-tour="categories" className="rounded-md">
       <Table className="min-w-[640px]">
         <TableHeader>
           <TableRow>
@@ -428,6 +432,7 @@ export function Categories() {
           {meta?.categories.map((c) => <CategoryRow key={`${c.id}-${c.name}-${c.group_name}-${c.kind}-${c.exclude_from_totals}-${c.archived}`} cat={c} onSaved={saved} />)}
         </TableBody>
       </Table>
+      </div>
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={async (e) => {

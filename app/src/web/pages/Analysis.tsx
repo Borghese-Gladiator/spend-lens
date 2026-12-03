@@ -1,5 +1,7 @@
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { api } from "../api";
 
 import { DateRange, Pick } from "@/components/pick";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -22,8 +24,11 @@ const base = (measure: Measure, start: string, end: string, extra: Partial<Analy
 });
 
 export function Analysis() {
-  const { openDrill, version, meta } = useApp();
+  const { openDrill, version, meta, tour } = useApp();
   const router = useRouter();
+  useEffect(() => {
+    api("/checklist/mark", { key: "analysis" }).then(tour.reload).catch(() => {});
+  }, [tour.reload]);
   const [preset, setPreset] = useState<Preset>("last_month");
   const [custom, setCustom] = useState<[string | null, string | null]>([null, null]);
   const range = preset === "custom" ? { start: custom[0], end: custom[1] } : presetRange(preset);
@@ -93,7 +98,7 @@ export function Analysis() {
                 }}
               />
             </Section>
-            <Section title="What changed vs the previous period">
+            <Section title="What changed vs the previous period" tour="analysis">
               <ChangeTable result={data.change} onPick={(cat) => openDrill({ title: `${cat} · this period`, query: base("spending", start, end, { dimensions: ["category"] }), values: { category: cat } })} />
             </Section>
             <Section title="Top merchants">
