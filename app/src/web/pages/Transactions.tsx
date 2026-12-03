@@ -122,7 +122,7 @@ export function Transactions() {
       {adding && <AddTxn onDone={() => { setAdding(false); bump(); }} />}
       {dupes && <Duplicates onClose={() => setDupes(false)} />}
       <div role="toolbar" aria-label="Transaction filters" className="flex flex-wrap items-center gap-2">
-        <Input placeholder="Search" aria-label="Search" className="w-full sm:w-64" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
+        <Input placeholder="Search" aria-label="Search" className="w-full sm:w-48" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
         <DateRangePicker start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => setF({ start: s, end: e })} />
         <Button variant="outline" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
           <SlidersHorizontal /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
