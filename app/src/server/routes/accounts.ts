@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { HttpError } from "../api";
 import { one, scalar } from "../db";
-import { id, type Route } from "./shared";
+import { id, route, type Route } from "./shared";
 
 const AccountIn = z.object({
   name: z.string().min(1),
@@ -19,27 +19,23 @@ const AccountPatch = z.object({
 const MergeIn = z.object({ into_id: z.number().int() });
 
 export const accountRoutes: Route[] = [
-  [
-    "POST",
-    "accounts",
-    async ({ db }, { body }) => {
-      const b = AccountIn.parse(body);
-      return {
-        id: await scalar(
-          db,
-          `INSERT INTO accounts (name, type, institution, currency, balance, balance_at)
-           VALUES (?, ?, ?, ?, ?, now()) RETURNING id`,
-          [b.name, b.type, b.institution ?? null, b.currency.toUpperCase(), b.balance ?? null],
-        ),
-      };
-    },
-  ],
-  [
-    "PATCH",
-    "accounts/:id",
-    async ({ db }, { params, body }) => {
-      const b = AccountPatch.parse(body);
-      const fields = Object.entries(b).filter(([k, v]) => v !== undefined && (v !== null || k === "history_cutover"));
+  route({
+    method: "POST", path: "accounts", tag: "accounts", summary: "Make a manual account",
+    body: AccountIn,
+    handler: async ({ db }, { body: b }) => ({
+      id: await scalar(
+        db,
+        `INSERT INTO accounts (name, type, institution, currency, balance, balance_at)
+         VALUES (?, ?, ?, ?, ?, now()) RETURNING id`,
+        [b.name, b.type, b.institution ?? null, b.currency.toUpperCase(), b.balance ?? null],
+      ),
+    }),
+  }),
+  route({
+    method: "PATCH", path: "accounts/:id", tag: "accounts", summary: "Change an account",
+    body: AccountPatch,
+    handler: async ({ db }, { params, body }) => {
+      const fields = Object.entries(body).filter(([k, v]) => v !== undefined && (v !== null || k === "history_cutover"));
       if (fields.length)
         await db.query(`UPDATE accounts SET ${fields.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`, [
           ...fields.map(([, v]) => v),
@@ -47,13 +43,13 @@ export const accountRoutes: Route[] = [
         ]);
       return { ok: true };
     },
-  ],
-  [
-    "POST",
-    "accounts/:id/merge",
-    async ({ db }, { params, body }) => {
+  }),
+  route({
+    method: "POST", path: "accounts/:id/merge", tag: "accounts",
+    summary: "Move the transactions of an account into another account",
+    body: MergeIn,
+    handler: async ({ db }, { params, body: { into_id } }) => {
       const from = id(params[0]);
-      const { into_id } = MergeIn.parse(body);
       if (from === into_id) throw new HttpError(400, "cannot merge an account into itself");
       await db.tx(async (t) => {
         const src = await one(t, "SELECT source, source_id, plaid_item_id FROM accounts WHERE id = ?", [from]);
@@ -71,13 +67,12 @@ export const accountRoutes: Route[] = [
       });
       return { ok: true };
     },
-  ],
-  [
-    "DELETE",
-    "accounts/:id",
-    async ({ db }, { params }) => {
+  }),
+  route({
+    method: "DELETE", path: "accounts/:id", tag: "accounts", summary: "Delete an account",
+    handler: async ({ db }, { params }) => {
       await db.query("DELETE FROM accounts WHERE id = ?", [id(params[0])]);
       return { ok: true };
     },
-  ],
+  }),
 ];

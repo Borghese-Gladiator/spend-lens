@@ -1,11 +1,30 @@
 import { z } from "zod";
 
-import { HttpError, type Handler } from "../api";
+import { HttpError, type Ctx, type Handler } from "../api";
 import type { Db } from "../db";
 import { tracked } from "../history";
 import * as plaid from "../plaid";
 
-export type Route = [string, string, Handler];
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export interface Route {
+  method: Method;
+  path: string;
+  summary: string;
+  tag: string;
+  body?: z.ZodType;
+  query?: z.ZodType;
+  handler: Handler;
+}
+
+type Spec<B extends z.ZodType, Q extends z.ZodType> = Omit<Route, "body" | "query" | "handler"> & {
+  body?: B;
+  query?: Q;
+  handler: (ctx: Ctx, args: { params: string[]; body: z.output<B>; query: z.output<Q>; req: Request }) => Promise<unknown>;
+};
+
+export const route = <B extends z.ZodType = z.ZodUndefined, Q extends z.ZodType = z.ZodUndefined>(r: Spec<B, Q>): Route =>
+  r as unknown as Route;
 
 export const id = (s: string) => {
   const n = Number(s);

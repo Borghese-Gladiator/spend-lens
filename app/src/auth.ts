@@ -35,15 +35,18 @@ const cookie = (value: string, maxAge: number) =>
 
 const DEFAULT_LOGINS_PER_MINUTE = 5;
 
+const detail = (text: string, status: number, headers?: HeadersInit) =>
+  Response.json({ detail: text }, { status, headers });
+
 const clientIp = (req: Request) =>
   req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
 
 async function login(req: Request, password: string, secret: string, limit: number): Promise<Response> {
   if (tooMany(`login:${clientIp(req)}`, limit, 60_000))
-    return Response.json({ detail: "too many attempts, wait a minute" }, { status: 429, headers: { "Retry-After": "60" } });
+    return detail("too many attempts, wait a minute", 429, { "Retry-After": "60" });
   const body = await req.json().catch(() => ({}));
   const given = typeof body?.password === "string" ? body.password : "";
-  if (!same(given, password)) return Response.json({ detail: "wrong password" }, { status: 401 });
+  if (!same(given, password)) return detail("wrong password", 401);
   return Response.json({ ok: true }, { headers: { "Set-Cookie": cookie(sessionToken(secret), MAX_AGE) } });
 }
 
@@ -61,20 +64,20 @@ export async function authorize(req: Request, env: NodeJS.ProcessEnv = process.e
   if (path.startsWith("/api/cron/")) {
     const { cronSecret } = loadSettings(env);
     if (cronSecret && same(req.headers.get("authorization") ?? "", `Bearer ${cronSecret}`)) return null;
-    return new Response("unauthorized", { status: 401 });
+    return detail("unauthorized", 401);
   }
   const password = env.APP_PASSWORD;
   if (!password) {
     if (env.NODE_ENV === "development") return null;
-    return new Response("set APP_PASSWORD to use Spend Lens", { status: 503 });
+    return detail("set APP_PASSWORD to use Spend Lens", 503);
   }
   const { sessionSecret } = loadSettings(env);
-  if (!sessionSecret) return new Response("set ROOT_SECRET or SESSION_SECRET to use Spend Lens", { status: 503 });
+  if (!sessionSecret) return detail("set ROOT_SECRET or SESSION_SECRET to use Spend Lens", 503);
   if (path === "/api/login" && req.method === "POST")
     return login(req, password, sessionSecret, Number(env.LOGINS_PER_MINUTE) || DEFAULT_LOGINS_PER_MINUTE);
   if (path === "/api/logout" && req.method === "POST")
     return Response.json({ ok: true }, { headers: { "Set-Cookie": cookie("", 0) } });
   if (path === "/login" || validSession(req, sessionSecret)) return null;
-  if (path.startsWith("/api/")) return Response.json({ detail: "sign in required" }, { status: 401 });
+  if (path.startsWith("/api/")) return detail("sign in required", 401);
   return Response.redirect(new URL("/login", req.url), 307);
 }

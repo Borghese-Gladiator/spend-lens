@@ -16,7 +16,7 @@ beforeEach(async () => {
 afterEach(() => ctx.db.close());
 
 const call = (method: string, path: string, body?: unknown) =>
-  handle(ctx, new Request(`http://test/api/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), path.split("/"));
+  handle(ctx, new Request(`http://test/api/${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), path.split("/"));
 
 it("C1: tables exist and trip_transactions.amount accepts NULL", async () => {
   const cols = await ctx.db.query<{ table_name: string; column_name: string; is_nullable: string }>(

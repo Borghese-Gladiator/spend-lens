@@ -25,7 +25,7 @@ afterEach(() => ctx.db.close());
 async function api(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   const res = await handle(
     ctx,
-    new Request(`http://test/api/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
+    new Request(`http://test/api/${path}`, { method, headers: { "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }),
     path.split("/"),
   );
   const text = await res.text();
