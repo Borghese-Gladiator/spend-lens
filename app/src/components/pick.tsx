@@ -96,7 +96,7 @@ export function Segmented({
         <label
           key={o.value}
           className={cn(
-            "cursor-pointer rounded-sm px-3 py-1 text-sm",
+            "relative cursor-pointer rounded-sm px-3 py-1 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
             value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground",
             o.disabled && "pointer-events-none opacity-50",
           )}
@@ -104,7 +104,7 @@ export function Segmented({
           <input
             type="radio"
             name={label}
-            className="sr-only"
+            className="absolute inset-0 m-0 cursor-pointer opacity-0"
             checked={value === o.value}
             disabled={o.disabled}
             onChange={() => onChange(o.value)}
