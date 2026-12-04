@@ -21,6 +21,10 @@ export function Settings() {
           }}>Delete all data</Button>
         </div>
       </Section>
+      <Section title="Developers">
+        <p className="mb-3 text-sm text-muted-foreground">How the backend works, and every API endpoint with a way to try it.</p>
+        <a className="text-sm underline-offset-4 hover:underline" href="/docs">Developer docs</a>
+      </Section>
     </div>
   );
 }
