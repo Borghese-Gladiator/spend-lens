@@ -4,13 +4,14 @@ import { BadRequest } from "./analytics";
 import { hasLivePlaid, mockFetch, mockSettings, routedFetch, seedIfEmpty } from "./mock";
 import { loadSettings, type Settings } from "./config";
 import { openDb, savedResponse, scalar, type Db, type Row } from "./db";
+import { openApiDocument } from "./openapi";
 import * as plaid from "./plaid";
 import { accountRoutes } from "./routes/accounts";
 import { analyticsRoutes } from "./routes/analytics";
 import { plaidRoutes } from "./routes/plaid";
 import { ruleRoutes } from "./routes/rules";
 import { setupRoutes } from "./routes/setup";
-import type { Route } from "./routes/shared";
+import { route, type Route } from "./routes/shared";
 import { transactionRoutes } from "./routes/transactions";
 import { tripRoutes } from "./routes/trips";
 
@@ -54,6 +55,10 @@ export const ROUTES: Route[] = [
   ...accountRoutes,
   ...ruleRoutes,
   ...plaidRoutes,
+  route({
+    method: "GET", path: "openapi.json", tag: "setup", summary: "Get this OpenAPI document",
+    handler: async () => openApiDocument(ROUTES),
+  }),
 ];
 
 const IDEMPOTENT = new Set(["import/csv", "plaid/exchange"]);
