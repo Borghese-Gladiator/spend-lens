@@ -68,7 +68,7 @@ function loadPlaid(): Promise<void> {
 }
 
 export function Accounts() {
-  const { meta, reloadMeta, bump, version } = useApp();
+  const { meta, reloadMeta, bump, version, tour } = useApp();
   const items = useAsync(() => api<PlaidItem[]>("/plaid/items"), [version]);
   const runs = useAsync(() => api<SyncRun[]>("/sync-runs"), [version]);
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
@@ -112,6 +112,7 @@ export function Accounts() {
   const connectMock = () =>
     run("Connecting mock bank", async () => {
       const r = await api<{ added: number }>("/plaid/exchange", { public_token: "mock-public-token", institution: "Mock Bank" });
+      tour.complete("connect");
       return `Connected (mock). Imported ${r.added} transactions.`;
     });
 
@@ -125,6 +126,7 @@ export function Accounts() {
           onSuccess: async (public_token, md) => {
             try {
               const r = await api<{ added: number }>("/plaid/exchange", { public_token, institution: md.institution?.name });
+              tour.complete("connect");
               resolve(`Connected. Imported ${r.added} transactions.`);
             } catch (e) {
               reject(e);
@@ -186,6 +188,7 @@ export function Accounts() {
 
   return (
     <div className="grid grid-cols-1 gap-4 p-4">
+      <div data-tour="connect" className="grid gap-4 rounded-md">
       <Toolbar>
         {meta?.plaid_live ? (
           <Button onClick={connect} disabled={busy}>Connect a bank ({meta.plaid_env})</Button>
@@ -195,6 +198,7 @@ export function Accounts() {
         {(items.data?.length ?? 0) > 0 && <Button variant="outline" onClick={syncAll} disabled={busy}>Sync all</Button>}
         <Button variant={meta?.plaid_live ? "outline" : "default"} onClick={connectMock} disabled={busy}>Add mock bank</Button>
       </Toolbar>
+      </div>
       {msg && <Alert variant={msg.error ? "destructive" : "default"} role="status">{msg.text}</Alert>}
 
       {broken.length > 0 && (
@@ -336,7 +340,7 @@ export function Accounts() {
       </Dialog>
 
       {confirmDialog}
-      <CsvImport onDone={refresh} />
+      <CsvImport onDone={() => { refresh(); tour.complete("connect"); }} />
 
       <Section title="Sync and import history">
         <LoadState empty={runs.data?.length === 0} emptyText="No syncs or imports yet." />
@@ -413,7 +417,7 @@ function CsvImport({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <Section title="Import a CSV file">
+    <Section title="Import a CSV file" tour="connect-csv">
       <p className="mb-3 text-sm text-muted-foreground">
         Works with most bank and finance app exports. If the file has an account column, accounts
         are created by name. A second import of the same file adds nothing.

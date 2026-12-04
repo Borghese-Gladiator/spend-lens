@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 
 import type { Drill, Meta, Txn } from "./api";
+import type { TourApi } from "./tour";
 import { api } from "./api";
 import { date, money2 } from "./format";
 
@@ -26,6 +27,7 @@ interface AppCtx {
   version: number;
   bump: () => void;
   setCrumb: (name: string | null) => void;
+  tour: TourApi;
 }
 
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
@@ -358,9 +360,9 @@ export function useMeta() {
   return { meta, reloadMeta };
 }
 
-export function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+export function Section({ title, children, id, tour }: { title: string; children: React.ReactNode; id?: string; tour?: string }) {
   return (
-    <section aria-labelledby={id} className="min-w-0 rounded-md bg-card text-card-foreground">
+    <section aria-labelledby={id} data-tour={tour} className="min-w-0 rounded-md bg-card text-card-foreground">
       <h2 id={id} className="px-4 pt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h2>
       <div className="p-4">{children}</div>
     </section>

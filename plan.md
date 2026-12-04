@@ -1,27 +1,28 @@
-# New app shell: quiet theme, path routes, setup pages, grouped sidebar
+# Interactive setup walkthrough
 
 ## Brief
-The app looks amateur and uses hash routes. Settings holds Categories, Merchants and Rules in one page. Tags have no page. This change makes a quiet shell that every other UI task builds on.
+The Overview checklist shows only 5 links. A new user gets no help after sign-in. This change adds a guided tour. The tour opens each page, outlines the control for the step, and moves to the next step when the user finishes the step.
 
 ## Changes
-- Theme (`globals.css`, `table.tsx`, `Chart.tsx`, `button.tsx`): sans font in table cells, 14px base text, 32px rows. Add the `subtle-foreground` token for dates and counts. Bars are gray and turn amber under the mouse. Links are not amber.
-- Routes (`src/app/(app)/*`): one page file for each path, and a shared layout that loads the shell. `App.tsx` becomes the shell with `<Link>` and `usePathname()`.
-- Sidebar: Overview, Transactions, Analysis, Trips; a Setup group that opens and closes; Settings at the bottom; a collapse toggle. Both states persist in `localStorage`.
-- Top bar: breadcrumb, Ask, and an Account menu with Sign out. Pages lose their `h1`.
-- Pages (`pages/Setup.tsx`): Categories, Tags, Rules, Merchants. Settings keeps only Your data.
-- Server (`api.ts`, `rules.ts`): `GET /tags`, `POST /tags/rename` (merges), `POST /tags/delete`. Merchants returns the first and last date.
-- Trips: the detail page is `/trips/<id>` with a breadcrumb.
+- `web/tour.tsx` (new): the 6 steps, the tour state (`localStorage`), the step card, the first sign-in dialog, and the outline on the target.
+- `App.tsx`: run the tour in the shell. Add `startTour` to the app context.
+- `Overview.tsx`: new checklist design (progress bar, numbered steps, help text, Show me, Restart walkthrough).
+- `server/api.ts`: `GET /checklist` returns `done`, `offered` and `reviewed`. New `POST /checklist/offered` and `POST /checklist/seen`. New Analysis step.
+- Pages: `data-tour` targets. Rules and Trips call `bump()` after a save, so the tour sees the change.
+- e2e sign-in helpers mark the dialog as shown, so the dialog does not block old tests.
 
 ## Tests
 ### unit
 - `npm run check-types`
-- `npm test` (new: `tests/tags.test.ts`, proxy redirects in `tests/api.test.ts`)
+- `npm test` (new: `tests/checklist.test.ts`)
 
 ### manual
-1. Sign in. Click each sidebar link. Check that the URL has no `#`.
-2. Open Transactions. Check that the rows use the sans font and are about 32px tall.
-3. Open Overview. Move the mouse over a bar. Check that only that bar turns amber.
-4. Open Tags. Rename "vacation" to "holiday". Check that the count stays the same.
-5. Click "Setup", then reload. Check that the group stays closed.
-6. Click "Collapse sidebar", then reload. Check that only icons show.
-7. Open the Account menu. Click "Sign out". Check that the app goes to /login.
+1. Delete all data, or use a new database. Sign in. Check that the "Take a tour of Spend Lens?" dialog opens.
+2. Click "Start tour". Check that the app opens Accounts and outlines "Add mock bank".
+3. Click "Add mock bank". Check that the tour goes to Categories.
+4. Click Next. Check that the tour opens Transactions.
+5. Select 10 rows. Click "Mark reviewed". Check that the tour goes to Analysis.
+6. Click Next. Add a rule. Check that the tour goes to Trips.
+7. Make a trip. Check that the tour ends and the checklist shows "Setup done".
+8. Reload. Check that the dialog does not open again.
+9. On Overview, click "Restart walkthrough". Check that the tour opens Accounts.

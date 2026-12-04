@@ -28,7 +28,7 @@ const CHIPS = [
 ] as const;
 
 export function Transactions() {
-  const { meta, openTxn, version, bump } = useApp();
+  const { meta, openTxn, version, bump, tour } = useApp();
   const params = useSearchParams();
   const [filters, setFilters] = useState<Filters>(() => {
     const account = params.get("account");
@@ -89,6 +89,7 @@ export function Transactions() {
     await api("/transactions/bulk", { ids: [...selected], patch });
     setSelected(new Set());
     bump();
+    if (patch.reviewed) void tour.complete("review");
   };
   const exportCsv = async () => {
     const res = await fetch("/api/transactions/export", {
@@ -207,7 +208,7 @@ export function Transactions() {
       )}
       <LoadState loading={loading && !data} error={error} empty={data?.total === 0} />
       {data && data.items.length > 0 && (
-        <div className="rounded-md bg-card">
+        <div data-tour="review" className="rounded-md bg-card">
           <TransactionTable items={data.items} onRowClick={(t) => openTxn(t.id)} selected={selected} onToggle={toggle} onToggleAll={toggleAll} sort={sort} onSort={onSort} />
           <div className="flex items-center justify-between gap-4 border-t p-3">
             <span className="text-sm text-muted-foreground">

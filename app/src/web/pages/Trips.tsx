@@ -168,6 +168,7 @@ function TripPage({ trip }: { trip: Trip }) {
 }
 
 export function Trips() {
+  const { bump, tour } = useApp();
   const [version, setVersion] = useState(0);
   const trips = useAsync(() => api<Trip[]>("/trips"), [version]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -180,6 +181,7 @@ export function Trips() {
       await fn();
       setDraft(null);
       setVersion((v) => v + 1);
+      bump();
     } catch (e) {
       toast.error("Trip failed", { description: (e as Error).message });
     } finally {
@@ -190,7 +192,11 @@ export function Trips() {
   const save = () => {
     if (!draft) return;
     const body = { name: draft.name.trim(), start_date: draft.start_date || null, end_date: draft.end_date || null };
-    return run(() => (draft.id ? api(`/trips/${draft.id}`, body, "PATCH") : api("/trips", body)));
+    return run(async () => {
+      if (draft.id) return api(`/trips/${draft.id}`, body, "PATCH");
+      await api("/trips", body);
+      tour.complete("trip");
+    });
   };
 
   const list = trips.data ?? [];
@@ -199,7 +205,7 @@ export function Trips() {
     <div className="mx-auto max-w-4xl px-4 py-6">
       {list.length > 0 && (
         <div className="mb-4 flex items-center justify-end">
-          <Button onClick={create}>New trip</Button>
+          <Button data-tour="trip" onClick={create}>New trip</Button>
         </div>
       )}
       <LoadState
@@ -207,7 +213,7 @@ export function Trips() {
         error={trips.error}
         empty={!trips.loading && !trips.error && list.length === 0}
         emptyText="No trips yet. Make a trip to see what it cost."
-        action={<Button onClick={create}>New trip</Button>}
+        action={<Button data-tour="trip" onClick={create}>New trip</Button>}
       />
       {list.length > 0 && (
         <Table aria-label="Trips list">
