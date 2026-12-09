@@ -13,21 +13,38 @@ import { categoryIdFor, scalar, type Db } from "./db";
 import { applyRules } from "./rules";
 
 const ALIASES: Record<string, string[]> = {
-  id: ["id", "transaction id", "transaction_id"],
-  date: ["date", "transaction date", "posted date", "posting date", "booking date"],
-  payee: ["payee", "description", "merchant", "name", "original_name", "memo"],
-  amount: ["amount", "transaction amount", "value"],
+  id: ["id", "transaction id"],
+  date: ["date", "transaction date", "posted date", "posting date", "booking date", "datetime", "trans date", "post date"],
+  payee: ["payee", "description", "merchant", "name", "original name", "memo", "name of sender receiver"],
+  amount: ["amount", "transaction amount", "value", "amount total", "amount usd", "net amount", "net"],
   debit: ["debit", "withdrawal", "money out", "outflow"],
   credit: ["credit", "deposit", "money in", "inflow"],
   currency: ["currency"],
-  category: ["category", "category name", "category_name"],
-  group: ["category group", "category_group", "group"],
+  category: ["category", "category name"],
+  group: ["category group", "group"],
   tags: ["tags", "tag", "labels"],
   notes: ["notes", "note"],
-  account: ["account", "account name", "account_name", "asset", "plaid account name"],
+  account: ["account", "account name", "asset", "plaid account name"],
   status: ["status"],
-  is_income: ["is_income", "is income"],
+  is_income: ["is income"],
+  direction: ["transaction type", "type", "details"],
+  from: ["from"],
+  to: ["to"],
 };
+
+const normalize = (header: string) => header.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+function mapColumns(headers: string[]): Record<string, number> {
+  const index = new Map(headers.map((h, i) => [normalize(h), i]));
+  const m: Record<string, number> = {};
+  for (const [field, names] of Object.entries(ALIASES)) {
+    const hit = names.find((n) => index.has(n));
+    if (hit !== undefined) m[field] = index.get(hit)!;
+  }
+  return m;
+}
+
+const hasAmount = (m: Record<string, number>) => "amount" in m || "debit" in m || "credit" in m;
 
 export const CsvImportSchema = z.object({
   csv_text: z.string(),
@@ -80,9 +97,10 @@ const DATE_PATTERNS: [string, RegExp, (m: RegExpMatchArray) => [number, number, 
 ];
 
 function parseDate(value: string, format?: string | null): string {
+  const day = value.trim().split(/[T\s]/)[0];
   for (const [name, re, pick] of DATE_PATTERNS) {
     if (format && name !== format) continue;
-    const m = value.trim().match(re);
+    const m = day.match(re);
     if (!m) continue;
     const [y, mo, d] = pick(m);
     const date = new Date(Date.UTC(y, mo - 1, d));
@@ -95,7 +113,7 @@ class RowError extends Error {}
 
 /** Returns cents, so sums stay exact. */
 function parseCents(value: string): number {
-  let cleaned = value.trim().replace(/[,$€£]/g, "");
+  let cleaned = value.replace(/[\s,]|\p{Sc}/gu, "");
   const negative = cleaned.startsWith("(") && cleaned.endsWith(")");
   cleaned = cleaned.replace(/^\(|\)$/g, "");
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(cleaned)) throw new RowError(`cannot read amount '${value}'`);
@@ -113,17 +131,21 @@ async function accountFor(db: Db, name: string, currency: string, created: strin
 }
 
 export async function importCsv(db: Db, req: CsvImportRequest) {
-  const [headers, ...body] = parseCsv(req.csv_text.replace(/^﻿/, ""));
-  if (!headers) throw new BadRequest("the file has no header row");
-  const lowered = new Map(headers.map((h, i) => [h.trim().toLowerCase(), i]));
-  const m: Record<string, number> = {};
-  for (const [field, names] of Object.entries(ALIASES)) {
-    const hit = names.find((n) => lowered.has(n));
-    if (hit !== undefined) m[field] = lowered.get(hit)!;
-  }
-  if (!("date" in m)) throw new BadRequest("no date column found");
-  if (!("amount" in m) && !("debit" in m || "credit" in m))
-    throw new BadRequest("no amount, debit or credit column found");
+  const rows = parseCsv(req.csv_text.replace(/^﻿/, ""));
+  if (!rows.length) throw new BadRequest("the file has no header row");
+  const start = Math.max(
+    0,
+    rows.slice(0, 20).findIndex((r) => {
+      const cols = mapColumns(r);
+      return "date" in cols && hasAmount(cols);
+    }),
+  );
+  const headers = rows[start];
+  const body = rows.slice(start + 1);
+  const m = mapColumns(headers);
+  const columns = headers.filter((h) => h.trim()).join(", ");
+  if (!("date" in m)) throw new BadRequest(`no date column found. Columns: ${columns}`);
+  if (!hasAmount(m)) throw new BadRequest(`no amount, debit or credit column found. Columns: ${columns}`);
   if (!("account" in m) && req.account_id == null)
     throw new BadRequest("choose an account, or include an account column");
 
@@ -137,6 +159,7 @@ export async function importCsv(db: Db, req: CsvImportRequest) {
   await db.tx(async (t) => {
     for (const [index, cells] of body.entries()) {
       const get = (field: string) => (field in m ? (cells[m[field]] ?? "").trim() : "");
+      if (!get("amount") && !get("debit") && !get("credit")) continue;
       try {
         const date = parseDate(get("date"), req.date_format);
         let cents: number;
@@ -148,11 +171,14 @@ export async function importCsv(db: Db, req: CsvImportRequest) {
           const credit = get("credit") ? parseCents(get("credit")) : 0;
           cents = Math.abs(credit) - Math.abs(debit);
         }
+        const direction = get("direction").toLowerCase();
+        if (direction === "debit") cents = -Math.abs(cents);
+        if (direction === "credit") cents = Math.abs(cents);
         const amount = (cents / 100).toFixed(2);
         const rowCurrency = (get("currency") || "USD").toUpperCase();
         const accountId =
           req.account_id ?? (await accountFor(t, get("account") || "Imported", rowCurrency, created));
-        const payee = get("payee") || null;
+        const payee = get("payee") || (cents < 0 ? get("to") : get("from")) || null;
 
         let sourceId = get("id");
         if (!sourceId) {
@@ -193,7 +219,7 @@ export async function importCsv(db: Db, req: CsvImportRequest) {
         added++;
       } catch (e) {
         if (!(e instanceof RowError)) throw e;
-        errors.push(`line ${index + 2}: ${e.message}`);
+        errors.push(`line ${start + index + 2}: ${e.message}`);
       }
     }
     await applyRules(t, newIds);
