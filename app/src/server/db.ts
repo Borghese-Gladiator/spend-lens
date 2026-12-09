@@ -169,6 +169,12 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value JSONB NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    n INTEGER NOT NULL,
+    reset_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE OR REPLACE VIEW reportable AS
 SELECT
     t.id,

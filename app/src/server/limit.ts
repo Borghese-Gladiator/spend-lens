@@ -1,13 +1,16 @@
-const hits = new Map<string, { n: number; reset: number }>();
+import { scalar, type Db } from "./db";
 
-export function tooMany(key: string, max: number, windowMs: number, now = Date.now()): boolean {
-  if (hits.size > 1000) for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
-  const h = hits.get(key);
-  if (!h || h.reset <= now) {
-    hits.set(key, { n: 1, reset: now + windowMs });
-    return false;
-  }
-  return ++h.n > max;
+export async function tooMany(db: Db, key: string, max: number, windowMs: number, now = Date.now()): Promise<boolean> {
+  const at = new Date(now).toISOString();
+  await db.query("DELETE FROM rate_limits WHERE reset_at <= ?::timestamptz", [at]);
+  const n = await scalar(
+    db,
+    `INSERT INTO rate_limits (key, n, reset_at) VALUES (?, 1, ?::timestamptz)
+     ON CONFLICT (key) DO UPDATE SET
+       n = CASE WHEN rate_limits.reset_at <= ?::timestamptz THEN 1 ELSE rate_limits.n + 1 END,
+       reset_at = CASE WHEN rate_limits.reset_at <= ?::timestamptz THEN EXCLUDED.reset_at ELSE rate_limits.reset_at END
+     RETURNING n`,
+    [key, new Date(now + windowMs).toISOString(), at, at],
+  );
+  return Number(n) > max;
 }
-
-export const resetLimits = () => hits.clear();

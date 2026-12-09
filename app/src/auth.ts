@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { loadSettings } from "./server/config";
+import type { Db } from "./server/db";
 import { tooMany } from "./server/limit";
 
 const COOKIE = "sl_session";
@@ -38,18 +39,22 @@ const DEFAULT_LOGINS_PER_MINUTE = 5;
 const clientIp = (req: Request) =>
   req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
 
-async function login(req: Request, password: string, secret: string, limit: number): Promise<Response> {
-  if (tooMany(`login:${clientIp(req)}`, limit, 60_000))
+export async function login(db: Db, req: Request, body: unknown, env: NodeJS.ProcessEnv = process.env): Promise<Response> {
+  const password = env.APP_PASSWORD;
+  const { sessionSecret } = loadSettings(env);
+  if (!password || !sessionSecret) return new Response("set APP_PASSWORD and ROOT_SECRET to use Spend Lens", { status: 503 });
+  const limit = Number(env.LOGINS_PER_MINUTE) || DEFAULT_LOGINS_PER_MINUTE;
+  if (await tooMany(db, `login:${clientIp(req)}`, limit, 60_000))
     return Response.json({ detail: "too many attempts, wait a minute" }, { status: 429, headers: { "Retry-After": "60" } });
-  const body = await req.json().catch(() => ({}));
-  const given = typeof body?.password === "string" ? body.password : "";
-  if (!same(given, password)) return Response.json({ detail: "wrong password" }, { status: 401 });
-  return Response.json({ ok: true }, { headers: { "Set-Cookie": cookie(sessionToken(secret), MAX_AGE) } });
+  const given = (body as { password?: unknown } | undefined)?.password;
+  if (typeof given !== "string" || !same(given, password)) return Response.json({ detail: "wrong password" }, { status: 401 });
+  return Response.json({ ok: true }, { headers: { "Set-Cookie": cookie(sessionToken(sessionSecret), MAX_AGE) } });
 }
 
 /**
  * One shared password for the whole app (fewer than 10 users).
  * - Browser: POST /api/login with APP_PASSWORD sets a session cookie for 7 days. SESSION_SECRET signs it.
+ *   The proxy lets it through to the API route, which has the database for the shared rate limit.
  * - Vercel Cron: `Authorization: Bearer CRON_SECRET`, only on /api/cron/*.
  * - No APP_PASSWORD, or no SESSION_SECRET or ROOT_SECRET: refuse everything, unless NODE_ENV is development.
  */
@@ -70,8 +75,7 @@ export async function authorize(req: Request, env: NodeJS.ProcessEnv = process.e
   }
   const { sessionSecret } = loadSettings(env);
   if (!sessionSecret) return new Response("set ROOT_SECRET or SESSION_SECRET to use Spend Lens", { status: 503 });
-  if (path === "/api/login" && req.method === "POST")
-    return login(req, password, sessionSecret, Number(env.LOGINS_PER_MINUTE) || DEFAULT_LOGINS_PER_MINUTE);
+  if (path === "/api/login" && req.method === "POST") return null;
   if (path === "/api/logout" && req.method === "POST")
     return Response.json({ ok: true }, { headers: { "Set-Cookie": cookie("", 0) } });
   if (path === "/login" || validSession(req, sessionSecret)) return null;
