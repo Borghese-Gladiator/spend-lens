@@ -121,7 +121,7 @@ export function presetRange(p: Preset, today = new Date()): { start: string | nu
   const d = today.getDate();
   switch (p) {
     case "this_month":
-      return { start: iso(new Date(y, m, 1)), end: iso(new Date(y, m + 1, 0)) };
+      return { start: iso(new Date(y, m, 1)), end: iso(today) };
     case "last_month":
       return { start: iso(new Date(y, m - 1, 1)), end: iso(new Date(y, m, 0)) };
     case "last_30":

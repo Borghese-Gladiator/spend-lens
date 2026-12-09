@@ -78,6 +78,8 @@ export async function mockAsk(db: Db, question: string): Promise<AskResult> {
   const end = iso(0);
   const category = (name: string) => scalar<number | undefined>(db, "SELECT id FROM categories WHERE lower(name) = ?", [name]);
   const base: Partial<AnalyticsQuery> = { measure: "spending", metric: "total", dimensions: ["category"], filters: { start, end } as AnalyticsQuery["filters"], compare: "none" };
+  if (q.includes("compare"))
+    return { query: { ...base, compare: "previous_period" } as AnalyticsQuery, explanation: "(Mock) Spending by category, last 90 days, compared with the previous period." };
   for (const name of ["restaurants", "groceries", "coffee", "travel", "shopping"]) {
     if (!q.includes(name.replace(/s$/, ""))) continue;
     const id = await category(name);
@@ -155,13 +157,6 @@ export async function seedDemo(db: Db): Promise<number> {
          VALUES ('manual', ?, ?, ?, ?, ?, ?, ?)`,
         [a, date, amount, m, m, c, tags],
       );
-    await tx.query(
-      "INSERT INTO saved_queries (name, query) VALUES (?, ?), (?, ?)",
-      [
-        "Food by month", JSON.stringify({ measure: "spending", metric: "total", dimensions: ["month", "category"], filters: { category_groups: ["Food"] }, compare: "none", chart: "stacked_bar" }),
-        "Top merchants", JSON.stringify({ measure: "spending", metric: "total", dimensions: ["merchant"], filters: {}, compare: "none", limit: 15 }),
-      ],
-    );
     const token = encrypt(MOCK_ACCESS_TOKEN, mockSettings(loadSettings()).appSecretKey || "mock-secret-key-for-demo-only");
     await tx.query(
       `INSERT INTO plaid_items (item_id, institution, access_token_enc, status, error)

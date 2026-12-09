@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { login } from "../../auth";
 import { HttpError, syncAll } from "../api";
-import { AnalyticsQuerySchema } from "../analytics";
 import { ask } from "../ask";
 import { CsvImportSchema, importCsv } from "../csv";
 import { one, scalar, type Db } from "../db";
@@ -16,7 +15,6 @@ import { id, route, type Route } from "./shared";
 const ASK_PER_HOUR = 30;
 const AskRequest = z.object({ question: z.string().min(3).max(500) });
 
-const SavedQueryIn = z.object({ name: z.string().min(1).max(120), query: AnalyticsQuerySchema });
 const ResolveIn = z.object({ keep: z.number().int(), remove: z.number().int(), not_duplicate: z.boolean().default(false) });
 const DUPLICATES = `
   SELECT p.id AS plaid_id, c.id AS csv_id, a.name AS account, p.amount,
@@ -93,39 +91,6 @@ export const setupRoutes: Route[] = [
         groups: groups.map((r) => r.g),
         date_bounds: bounds,
       };
-    },
-  }),
-  route({
-    method: "GET", path: "saved-queries", tag: "setup", summary: "List the saved analytics queries",
-    handler: async ({ db }) => db.query("SELECT * FROM saved_queries ORDER BY updated_at DESC"),
-  }),
-  route({
-    method: "POST", path: "saved-queries", tag: "setup", summary: "Save an analytics query",
-    body: SavedQueryIn,
-    handler: async ({ db }, { body: b }) => ({
-      id: await scalar(db, "INSERT INTO saved_queries (name, query) VALUES (?, ?) RETURNING id", [
-        b.name,
-        JSON.stringify(b.query),
-      ]),
-    }),
-  }),
-  route({
-    method: "PUT", path: "saved-queries/:id", tag: "setup", summary: "Replace a saved analytics query",
-    body: SavedQueryIn,
-    handler: async ({ db }, { params, body: b }) => {
-      await db.query("UPDATE saved_queries SET name = ?, query = ?, updated_at = now() WHERE id = ?", [
-        b.name,
-        JSON.stringify(b.query),
-        id(params[0]),
-      ]);
-      return { id: id(params[0]) };
-    },
-  }),
-  route({
-    method: "DELETE", path: "saved-queries/:id", tag: "setup", summary: "Delete a saved analytics query",
-    handler: async ({ db }, { params }) => {
-      await db.query("DELETE FROM saved_queries WHERE id = ?", [id(params[0])]);
-      return { ok: true };
     },
   }),
   route({
@@ -242,7 +207,7 @@ export const setupRoutes: Route[] = [
     body: DeleteAllIn,
     handler: async ({ db }) => {
       await db.query(
-        "TRUNCATE transaction_changes, trip_transactions, trips, not_duplicates,rule_executions, rules, transactions, accounts, categories, plaid_items, sync_runs, saved_queries, idempotency_keys, app_settings RESTART IDENTITY",
+        "TRUNCATE transaction_changes, trip_transactions, trips, not_duplicates,rule_executions, rules, transactions, accounts, categories, plaid_items, sync_runs, idempotency_keys, app_settings RESTART IDENTITY",
       );
       return { ok: true };
     },
