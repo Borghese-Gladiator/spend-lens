@@ -426,7 +426,7 @@ export function Categories() {
   return (
     <Page
       title="Categories"
-      subtitle='The kind sets how a category counts. Transfer categories never count as spending or income. "Exclude" leaves a category out of totals by default (for example, reimbursements). A transaction type set by hand wins over the kind.'
+      subtitle='The group puts categories together in reports (for example, Coffee and Groceries in Food). Use the same group text to put categories in one group. The kind sets how a category counts. Transfer categories never count as spending or income. "Exclude" leaves a category out of totals by default (for example, reimbursements). A transaction type set by hand wins over the kind.'
     >
       <div data-tour="categories" className={`${CARD} px-3 py-2`}>
       <Table className="min-w-[640px]">

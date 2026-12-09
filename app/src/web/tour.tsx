@@ -20,8 +20,8 @@ export const STEPS = [
   {
     key: "categories",
     title: "Check the categories",
-    hint: "Set the kind of each category.",
-    help: "Each category is an expense, income or transfer. Transfers never count as spending. Change a row, then click Save.",
+    hint: "Set the group and kind of each category.",
+    help: "The name is the label on each transaction. The group puts categories together in reports, so Coffee and Groceries can both go in Food. Categories are in the same group only when the group text is the same. Each category is an expense, income or transfer. Transfers never count as spending. Change a row, then click Save.",
     href: "/categories",
   },
   {
