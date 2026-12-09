@@ -117,7 +117,7 @@ test.describe("flows on seeded demo data", () => {
     await header.getByRole("button").click();
     await expect(header).toHaveAttribute("aria-sort", "descending");
     await page.getByRole("checkbox", { name: "Select all" }).click();
-    await expect(page.getByText(/^\d+ selected$/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Selected transactions" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
   });
 
