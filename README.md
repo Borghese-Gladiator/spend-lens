@@ -13,6 +13,8 @@ docs/   TODO.md and the usage PRDs in docs/prd/
 
 For the stack, setup, configuration, and security notes, read [app/README.md](./app/README.md).
 
+For the backend diagram, the request flow, and how to add a route, read [docs/backend.md](./docs/backend.md). The running app also serves these docs and an API reference at `/docs`.
+
 ## Quick start
 
 ```bash

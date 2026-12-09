@@ -25,7 +25,7 @@ beforeEach(async () => {
 afterEach(() => db.close());
 
 const api = async (method: string, path: string, body?: unknown) =>
-  (await handle(ctx, new Request(`http://t/api/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), path.split("/"))).json();
+  (await handle(ctx, new Request(`http://t/api/${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), path.split("/"))).json();
 const tagsOf = async () =>
   (await db.query<{ tags: string[] }>("SELECT tags FROM transactions WHERE id = ANY(?::bigint[]) ORDER BY id", [ids])).map((r) => r.tags);
 

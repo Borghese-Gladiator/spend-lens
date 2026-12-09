@@ -16,6 +16,7 @@ import { AskDrawer } from "./AskDrawer";
 import { Blossom, Garden, Garland } from "./Flora";
 import { api, type Drill } from "./api";
 import { CARD, Ctx, DrilldownDrawer, useMeta } from "./shared";
+import { useTour } from "./tour";
 import { TxnDetail } from "./TxnDetail";
 
 type Item = { href: string; label: string; icon: typeof Menu };
@@ -72,6 +73,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const closeDrill = useCallback(() => setDrill(null), []);
   const [broken, setBroken] = useState<string[]>([]);
+  const [tour, tourUi] = useTour(version);
 
   useEffect(() => {
     setDrill(null);
@@ -158,7 +160,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump, setCrumb }}>
+    <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump, setCrumb, tour }}>
       <div className={cn("min-h-screen bg-background", collapsed ? "md:pl-16" : "md:pl-60")}>
         <aside
           className={cn(
@@ -248,6 +250,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
+      {tourUi}
       {asking && <AskDrawer onClose={() => setAsking(false)} />}
       {drill && !txnId && <DrilldownDrawer drill={drill} onClose={closeDrill} />}
       {txnId && <TxnDetail id={txnId} onClose={() => setTxnId(null)} />}

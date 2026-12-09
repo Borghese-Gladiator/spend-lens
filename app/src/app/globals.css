@@ -167,3 +167,9 @@
     @apply font-heading;
   }
 }
+
+[data-tour-active] {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  scroll-margin: 6rem;
+}

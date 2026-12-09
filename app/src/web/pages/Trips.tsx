@@ -3,7 +3,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { Field } from "@/components/pick";
+import { DateRange, Field } from "@/components/pick";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -78,7 +78,66 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
   );
 }
 
+function AddTxns({ trip, linked, busy, onAdd, onClose }: { trip: Trip; linked: Set<number>; busy: boolean; onAdd: (items: Txn[]) => Promise<void>; onClose: () => void }) {
+  const [search, setSearch] = useState("");
+  const [range, setRange] = useState<[string | null, string | null]>([day(trip.start_date) || null, day(trip.end_date) || null]);
+  const [picked, setPicked] = useState<Map<number, Txn>>(new Map());
+  const found = useAsync(
+    () =>
+      api<{ items: Txn[] }>("/transactions/search", {
+        filters: { search: search || null, start: range[0], end: range[1], types: ["expense"], include_pending: true, include_excluded_categories: true },
+        sort: "date",
+        desc: true,
+        limit: 200,
+      }),
+    [search, range[0], range[1]],
+  );
+  const items = (found.data?.items ?? []).filter((t) => !linked.has(t.id));
+  const flip = (t: Txn) =>
+    setPicked((p) => {
+      const n = new Map(p);
+      if (!n.delete(t.id)) n.set(t.id, t);
+      return n;
+    });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Add transactions</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-wrap items-end gap-2">
+          <Input placeholder="Search" aria-label="Search transactions" className="w-48" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <DateRange label="Dates" start={range[0]} end={range[1]} onChange={(a, b) => setRange([a, b])} />
+        </div>
+        <div className="max-h-96 overflow-y-auto">
+          <LoadState loading={found.loading && !found.data} error={found.error} empty={!!found.data && items.length === 0} />
+          {items.length > 0 && (
+            <Table aria-label="Transactions to add">
+              <TableBody>
+                {items.map((t) => (
+                  <TableRow key={t.id} className="cursor-pointer" onClick={() => flip(t)}>
+                    <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox aria-label={`Select ${t.merchant} ${date(t.date)}`} checked={picked.has(t.id)} onCheckedChange={() => flip(t)} />
+                    </TableCell>
+                    <TableCell>{t.merchant}</TableCell>
+                    <TableCell className="text-subtle-foreground tabular-nums">{date(t.date)}</TableCell>
+                    <TableCell className="text-right"><Amount v={t.amount} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+        <Button disabled={busy || !picked.size} onClick={() => onAdd([...picked.values()]).then(onClose)}>
+          Add {picked.size} to trip
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function TripPage({ trip }: { trip: Trip }) {
+  const [picking, setPicking] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [version, setVersion] = useState(0);
   const [rejected, setRejected] = useState<Set<number>>(new Set());
@@ -129,12 +188,25 @@ function TripPage({ trip }: { trip: Trip }) {
       )}
       {!reviewing && (linked.data?.length === 0 ? (
         <EmptyState
-          text="No transactions on this trip yet. Review the suggestions from the trip dates to add them."
-          action={<Button onClick={() => setReviewing(true)}>Review suggestions</Button>}
+          text="No transactions on this trip yet. Review the suggestions from the trip dates, or add past transactions."
+          action={
+            <div className="flex gap-2">
+              <Button onClick={() => setReviewing(true)}>Review suggestions</Button>
+              <Button variant="outline" onClick={() => setPicking(true)}>Add transactions</Button>
+            </div>
+          }
         />
       ) : (
-        linked.data && <div><Button onClick={() => setReviewing(true)}>Review suggestions</Button></div>
+        linked.data && (
+          <div className="flex gap-2">
+            <Button onClick={() => setReviewing(true)}>Review suggestions</Button>
+            <Button variant="outline" onClick={() => setPicking(true)}>Add transactions</Button>
+          </div>
+        )
       ))}
+      {picking && (
+        <AddTxns trip={trip} linked={new Set((linked.data ?? []).map((t) => t.id))} busy={busy} onAdd={add} onClose={() => setPicking(false)} />
+      )}
       {reviewing && (
         <div className="grid gap-4">
           <LoadState loading={sugg.loading && !sugg.data} error={sugg.error} />
@@ -169,6 +241,7 @@ function TripPage({ trip }: { trip: Trip }) {
 }
 
 export function Trips() {
+  const { bump, tour } = useApp();
   const [version, setVersion] = useState(0);
   const trips = useAsync(() => api<Trip[]>("/trips"), [version]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -181,6 +254,7 @@ export function Trips() {
       await fn();
       setDraft(null);
       setVersion((v) => v + 1);
+      bump();
     } catch (e) {
       toast.error("Trip failed", { description: (e as Error).message });
     } finally {
@@ -191,19 +265,23 @@ export function Trips() {
   const save = () => {
     if (!draft) return;
     const body = { name: draft.name.trim(), start_date: draft.start_date || null, end_date: draft.end_date || null };
-    return run(() => (draft.id ? api(`/trips/${draft.id}`, body, "PATCH") : api("/trips", body)));
+    return run(async () => {
+      if (draft.id) return api(`/trips/${draft.id}`, body, "PATCH");
+      await api("/trips", body);
+      tour.complete("trip");
+    });
   };
 
   const list = trips.data ?? [];
   const create = () => setDraft({ name: "", start_date: "", end_date: "" });
   return (
-    <Page title="Trips" subtitle="Group the spending of a trip and see what it cost." actions={list.length > 0 && <Button onClick={create}>New trip</Button>}>
+    <Page title="Trips" subtitle="Group the spending of a trip and see what it cost." actions={list.length > 0 && <Button data-tour="trip" onClick={create}>New trip</Button>}>
       <LoadState
         loading={trips.loading && !trips.data}
         error={trips.error}
         empty={!trips.loading && !trips.error && list.length === 0}
         emptyText="No trips yet. Make a trip to see what it cost."
-        action={<Button onClick={create}>New trip</Button>}
+        action={<Button data-tour="trip" onClick={create}>New trip</Button>}
       />
       {list.length > 0 && (
         <div className={`${CARD} px-3 py-2`}>

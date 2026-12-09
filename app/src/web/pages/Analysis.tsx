@@ -1,5 +1,7 @@
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { api } from "../api";
 
 import { DateRange, Pick } from "@/components/pick";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -22,17 +24,20 @@ const base = (measure: Measure, start: string, end: string, extra: Partial<Analy
 });
 
 export function Analysis() {
-  const { openDrill, version, meta } = useApp();
+  const { openDrill, version, meta, tour } = useApp();
   const router = useRouter();
+  useEffect(() => {
+    api("/checklist/mark", { key: "analysis" }).then(tour.reload).catch(() => {});
+  }, [tour.reload]);
   const [preset, setPreset] = useState<Preset>("last_month");
   const [custom, setCustom] = useState<[string | null, string | null]>([null, null]);
   const range = preset === "custom" ? { start: custom[0], end: custom[1] } : presetRange(preset);
   const start = range.start ?? meta?.date_bounds.start ?? "2000-01-01";
   const end = range.end ?? meta?.date_bounds.end ?? iso(new Date());
+  const allTime = preset === "all";
 
   const { data, error, loading } = useAsync(async () => {
-    const [trend, cats, merchants, change] = await Promise.all([
-      runQuery({ ...base("spending", start, end), compare: "none", dimensions: ["month"],
+    const [trend, cats, merchants, change] = await Promise.all([      runQuery({ ...base("spending", start, end), compare: "none", dimensions: ["month"],
         filters: { start: iso(new Date(new Date(end).getFullYear(), new Date(end).getMonth() - 11, 1)), end } }),
       runQuery(base("spending", start, end, { compare: "none", dimensions: ["category"], limit: 12 })),
       runQuery(base("spending", start, end, { compare: "none", dimensions: ["merchant"], limit: 10 })),
@@ -46,6 +51,7 @@ export function Analysis() {
       title="Analysis"
       subtitle="Trends, top categories and merchants, and what changed."
       actions={<>
+        <span className="text-sm text-subtle-foreground tabular-nums">{start} → {end}</span>
         <Pick
           aria-label="Date range"
           className="w-auto max-w-full"
@@ -56,14 +62,13 @@ export function Analysis() {
         {preset === "custom" && (
           <DateRange label="Custom range" start={custom[0]} end={custom[1]} onChange={(a, b) => setCustom([a, b])} />
         )}
-        <span className="text-sm text-subtle-foreground tabular-nums">{start} → {end}</span>
       </>}
     >
       <LoadState loading={loading && !data} error={error} empty={meta?.date_bounds.start == null} />
       {data && (
         <>
           <div className="flex flex-wrap gap-4">
-            {([["Current period", data.change.totals?.current, `${start} → ${end}`], ["Previous period", data.change.totals?.previous, data.change.compare_range && `${data.change.compare_range.start} → ${data.change.compare_range.end}`]] as const).map(([label, value, dates]) => (
+            {([["Current period", data.change.totals?.current, `${start} → ${end}`], ["Previous period", data.change.totals?.previous, data.change.compare_range && `${data.change.compare_range.start} → ${data.change.compare_range.end}`]] as const).slice(0, allTime ? 1 : 2).map(([label, value, dates]) => (
               <div key={label} aria-label={label} className={cn(CARD, "min-w-56 p-5")}>
                 <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">{label}</p>
                 <p className={cn("font-heading text-3xl font-extrabold", NUM)}>{money(Number(value ?? 0))}</p>
@@ -108,11 +113,13 @@ export function Analysis() {
                 onPick={(v) => openDrill({ title: `Spending · ${v.merchant}`, query: base("spending", start, end, { compare: "none", dimensions: ["merchant"] }), values: v })}
               />
             </Section>
-            <div className="md:col-span-2">
-            <Section title="What changed vs the previous period">
-              <ChangeTable result={data.change} onPick={(cat) => openDrill({ title: `${cat} · this period`, query: base("spending", start, end, { dimensions: ["category"] }), values: { category: cat } })} />
-            </Section>
-            </div>
+            {!allTime && (
+              <div className="md:col-span-2">
+                <Section title="What changed vs the previous period" tour="analysis">
+                  <ChangeTable result={data.change} onPick={(cat) => openDrill({ title: `${cat} · this period`, query: base("spending", start, end, { dimensions: ["category"] }), values: { category: cat } })} />
+                </Section>
+              </div>
+            )}
           </div>
         </>
       )}

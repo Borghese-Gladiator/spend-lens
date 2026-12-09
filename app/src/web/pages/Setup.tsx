@@ -122,10 +122,11 @@ function describe(r: Rule): [string, string] {
 }
 
 export function Rules() {
-  const { meta, bump } = useApp();
+  const { meta, bump, tour } = useApp();
   const params = useSearchParams();
   const [rules, setRules] = useState<Rule[]>([]);
   const [status, setStatus] = useState<Record<number, string>>({});
+  const [allStatus, setAllStatus] = useState<string | null>(null);
   const [execs, setExecs] = useState<Record<number, number>>({});
   const [preview, setPreview] = useState<{ id: number; count: number; items: PreviewRow[] } | null>(null);
   const [form, setForm] = useState<RuleForm>(() => formFromParam(params.get("rule")) ?? BLANK);
@@ -164,6 +165,8 @@ export function Rules() {
       else await api("/rules", body);
       reset();
       load();
+      bump();
+      if (!editing) tour.complete("rule");
     } catch (ex) {
       setErr((ex as Error).message);
     }
@@ -179,6 +182,16 @@ export function Rules() {
           text="No rules yet. A rule sets the category or merchant of new rows."
           action={<Button variant="outline" onClick={() => textRef.current?.focus()}>Add a rule</Button>}
         />
+      )}
+      {rules.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={async () => {
+            const a = await api<{ rules: number; changed: number }>("/rules/apply-all", {});
+            setAllStatus(`Applied ${a.rules} rules. Changed ${a.changed} ${a.changed === 1 ? "row" : "rows"}`);
+            bump();
+          }}>Apply all rules to past transactions</Button>
+          {allStatus && <span className="text-sm" role="status">{allStatus}</span>}
+        </div>
       )}
       {rules.length > 0 && (
       <div className={`${CARD} px-3 py-2`}>
@@ -265,7 +278,7 @@ export function Rules() {
         </div>
       )}
 
-      <form onSubmit={submit} className={`${CARD} p-5`}>
+      <form onSubmit={submit} data-tour="rule" className={`${CARD} p-5`}>
         <h2 className="text-sm font-bold">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</h2>
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <Field label="Text contains" className="w-44">{(id) => <Input id={id} ref={textRef} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
@@ -402,19 +415,20 @@ export function Merchants() {
 }
 
 export function Categories() {
-  const { meta, reloadMeta, bump } = useApp();
+  const { meta, reloadMeta, bump, tour } = useApp();
   const [draft, setDraft] = useState(EMPTY);
   const [err, setErr] = useState<string | null>(null);
   const saved = async () => {
     await reloadMeta();
     bump();
+    tour.complete("categories");
   };
   return (
     <Page
       title="Categories"
       subtitle='The kind sets how a category counts. Transfer categories never count as spending or income. "Exclude" leaves a category out of totals by default (for example, reimbursements). A transaction type set by hand wins over the kind.'
     >
-      <div className={`${CARD} px-3 py-2`}>
+      <div data-tour="categories" className={`${CARD} px-3 py-2`}>
       <Table className="min-w-[640px]">
         <TableHeader>
           <TableRow>

@@ -169,6 +169,12 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value JSONB NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    n INTEGER NOT NULL,
+    reset_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE OR REPLACE VIEW reportable AS
 SELECT
     t.id,
@@ -211,6 +217,10 @@ export async function one<T = Row>(db: Db, sql: string, params?: unknown[]): Pro
 export async function scalar<T = unknown>(db: Db, sql: string, params?: unknown[]): Promise<T> {
   const row = await one(db, sql, params);
   return (row ? Object.values(row)[0] : undefined) as T;
+}
+
+export async function savedResponse(db: Db, route: string, key: string): Promise<unknown> {
+  return scalar(db, "SELECT response FROM idempotency_keys WHERE route = ? AND key = ?", [route, key]);
 }
 
 async function pgliteDb(dataDir?: string): Promise<Db> {

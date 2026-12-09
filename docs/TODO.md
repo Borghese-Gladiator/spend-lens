@@ -47,7 +47,7 @@ Write each fault in the final bug bash list with a severity. Final bug bash sect
 - ⬜ [ ] Add `npm audit` to CI.
 - 🟡 [ ] **Secrets.** A `git grep` of the 50 newest commits found only the local dev database login `spend:spend`. Install `gitleaks`, and scan the full history. Rotate each secret that appears.
 - ⬜ [ ] **Sign-out.** Sign-out only clears the cookie in the browser. A stolen cookie works until it expires or `SESSION_SECRET` changes. Add a server-side revoke if this matters.
-- ⬜ [ ] **Route access.** List each `/api/` route. Check that each route checks the login, except the login route and the webhook routes.
+- [x] **Route access.** A test calls `authorize()` for each route in `ROUTES` with no cookie and expects 401. Only `POST /api/login` and `POST /api/logout` are not in the table.
 - ⬜ [ ] **Plaid tokens.** Check where the access tokens are stored. Check that no token goes to the browser, to a log, or to an error message.
 - 🟡 [ ] **SQL.** `analytics.ts`, `api.ts`, `plaid.ts`, `csv.ts`, and `db.ts` use parameters for each user value. Column names come from enums, and ids come from `zod` integers. Open: read `rules.ts`, `suggest.ts`, `history.ts`, and `mock.ts`.
 - ⬜ [ ] **Front end.** A search of `src/` found no `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `localStorage`, or `sessionStorage`. Read `src/components/` and `src/web/` for other risks.
@@ -55,7 +55,7 @@ Write each fault in the final bug bash list with a severity. Final bug bash sect
 - ⬜ [ ] **Ask.** Check that the model has read access only and that the SQL tool cannot write. Test prompt injection through a merchant name.
 - 🟡 [ ] **Headers.** `next.config.ts` sends `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security`, and `Permissions-Policy`. They show on `/login` and `/api/login` of a running build. Open: test Plaid Link under the CSP in the browser.
 - ⬜ [ ] **CSP strength.** The CSP keeps `'unsafe-inline'` for scripts. Use nonces to remove it.
-- ⬜ [ ] **Content type.** The API accepts a JSON body that is sent as `text/plain`. `SameSite=Lax` blocks a cross-site request now. Require `Content-Type: application/json`, or check the `Origin` header.
+- [x] **Content type.** A POST, PUT or PATCH body that is not `Content-Type: application/json` gets 415.
 - ⬜ [ ] **Webhooks.** Check that the signature check runs before any other work. Check the replay window.
 - 🟡 [ ] **Rate limits.** The login limit is 5 each minute for each IP address. On a running build, the 6th wrong password returned 429. Open: the counter is in memory, so each server instance has its own count. The Ask limit is global, is in memory, and resets on a cold start.
 - ⬜ [ ] **Key owners.** Check that a team owns the Anthropic and Plaid keys, not one person. Ask in #sdo-team if a key belongs to a personal account.

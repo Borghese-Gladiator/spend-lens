@@ -23,6 +23,8 @@ async function signIn(page: Page) {
   await page.getByRole("textbox", { name: "Password" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/");
+  await page.request.post("/api/checklist/mark", { data: { key: "offered" } });
+  await page.reload();
 }
 
 async function openNav(page: Page) {
@@ -91,7 +93,7 @@ test.describe("flows on seeded demo data", () => {
     await expect(page.getByRole("button", { name: "Sync now" }).first()).toBeVisible();
     await page.goto("/transactions");
     await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Possible duplicates" }).click();
+    await page.getByRole("menuitem", { name: "See possible duplicates" }).click();
     await expect(page.getByRole("button", { name: "Keep bank row" }).first()).toBeVisible();
   });
 
@@ -115,7 +117,7 @@ test.describe("flows on seeded demo data", () => {
     await header.getByRole("button").click();
     await expect(header).toHaveAttribute("aria-sort", "descending");
     await page.getByRole("checkbox", { name: "Select all" }).click();
-    await expect(page.getByText(/^\d+ selected$/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Selected transactions" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
   });
 

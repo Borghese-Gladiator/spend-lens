@@ -1,9 +1,14 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { authorize, sessionToken } from "@/auth";
-import { resetLimits, tooMany } from "@/server/limit";
+import { authorize, login, sessionToken } from "@/auth";
+import { tooMany } from "@/server/limit";
 import { handle, type Ctx } from "@/server/api";
 import { loadSettings } from "@/server/config";
+import { openDb } from "@/server/db";
 import { decrypt, encrypt } from "@/server/crypto";
 import { PlaidClient } from "@/server/plaid";
 
@@ -19,6 +24,7 @@ afterEach(() => ctx.db.close());
 async function call(method: string, path: string, body?: unknown) {
   const req = new Request(`http://test/api/${path}`, {
     method,
+    headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return handle(ctx, req, path.split("/"));
@@ -123,8 +129,13 @@ describe("authorize", () => {
   const env = base as unknown as NodeJS.ProcessEnv;
   const good = `sl_session=${sessionToken("ss")}`;
   const req = (path: string, headers: Record<string, string> = {}) => new Request(`http://test${path}`, { headers });
-  const login = (password: string) =>
-    authorize(new Request("http://test/api/login", { method: "POST", body: JSON.stringify({ password }) }), env);
+  const signIn = (password: string, ip = "9.9.9.9", db = ctx.db) =>
+    login(db, new Request("http://test/api/login", { method: "POST", headers: { "x-real-ip": ip } }), { password }, env);
+
+  it("lets POST /api/login through the proxy to the API route", async () => {
+    expect(await authorize(new Request("http://test/api/login", { method: "POST" }), env)).toBeNull();
+    expect((await call("POST", "login", { password: "nope" })).status).toBe(503);
+  });
 
   it.each([
     ["development, no password", "/api/health", {}, { NODE_ENV: "development" }, null],
@@ -161,7 +172,7 @@ describe("authorize", () => {
   });
 
   it("sets a 7-day secure cookie on the right password only", async () => {
-    const ok = (await login("pw"))!;
+    const ok = await signIn("pw");
     const set = ok.headers.get("set-cookie")!;
     expect(ok.status).toBe(200);
     expect(set).toMatch(/HttpOnly/);
@@ -173,20 +184,28 @@ describe("authorize", () => {
     const cookie = set.split(";")[0];
     expect(await authorize(req("/api/meta", { cookie }), env)).toBeNull();
 
-    const bad = (await login("nope"))!;
+    const bad = await signIn("nope");
     expect(bad.status).toBe(401);
     expect(bad.headers.get("set-cookie")).toBeNull();
   });
 
   it("refuses the 6th login from one IP in a minute and still serves another IP", async () => {
-    resetLimits();
-    const from = (ip: string) =>
-      authorize(new Request("http://test/api/login", { method: "POST", headers: { "x-real-ip": ip }, body: JSON.stringify({ password: "nope" }) }), env);
-    for (let i = 0; i < 5; i++) expect((await from("1.1.1.1"))!.status).toBe(401);
-    const blocked = (await from("1.1.1.1"))!;
+    for (let i = 0; i < 5; i++) expect((await signIn("nope", "1.1.1.1")).status).toBe(401);
+    const blocked = await signIn("pw", "1.1.1.1");
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("retry-after")).toBe("60");
-    expect((await from("2.2.2.2"))!.status).toBe(401);
+    expect((await signIn("nope", "2.2.2.2")).status).toBe(401);
+  });
+
+  it("shares the login count between two server instances on one database", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sl-limit-"));
+    const a = await openDb({ databaseUrl: "", pgliteDir: dir });
+    for (let i = 0; i < 3; i++) expect((await signIn("nope", "3.3.3.3", a)).status).toBe(401);
+    await a.close();
+    const b = await openDb({ databaseUrl: "", pgliteDir: dir });
+    for (let i = 0; i < 2; i++) expect((await signIn("nope", "3.3.3.3", b)).status).toBe(401);
+    expect((await signIn("nope", "3.3.3.3", b)).status).toBe(429);
+    await b.close();
   });
 
   it("clears the cookie on logout", async () => {
@@ -213,11 +232,12 @@ it("prefixes text cells that start with a formula character in the export", asyn
   expect(cells[8]).toBe("-4.5");
 });
 
-it("tooMany allows max hits in a window, then blocks, then resets", () => {
-  resetLimits();
-  const results = [1, 2, 3, 4].map(() => tooMany("k", 3, 1000, 0));
+it("tooMany allows max hits in a window, then blocks, then resets", async () => {
+  const results = [];
+  for (let i = 0; i < 4; i++) results.push(await tooMany(ctx.db, "k", 3, 1000, 0));
   expect(results).toEqual([false, false, false, true]);
-  expect(tooMany("k", 3, 1000, 1001)).toBe(false);
+  expect(await tooMany(ctx.db, "k", 3, 1000, 1001)).toBe(false);
+  expect(await tooMany(ctx.db, "k", 3, 1000, 1002)).toBe(false);
 });
 
 it("finds and resolves possible duplicates", async () => {
@@ -251,4 +271,14 @@ it("merges a Plaid account into a CSV account", async () => {
   expect((await call("POST", `accounts/${pl}/merge`, { into_id: csv })).status).toBe(200);
   expect(await ctx.db.query("SELECT id, source, source_id FROM accounts")).toEqual([{ id: csv, source: "plaid", source_id: "acc1" }]);
   expect(await ctx.db.query("SELECT account_id FROM transactions")).toEqual([{ account_id: csv }]);
+});
+
+it("bulk-deletes rows and their split children", async () => {
+  const acct = (await post("accounts", { name: "Cash" })).id;
+  const add = async (payee: string) => (await post("transactions", { account_id: acct, date: "2026-10-01", amount: -10, payee })).id;
+  const [a, b, keep] = [await add("A"), await add("B"), await add("Keep")];
+  await call("PUT", `transactions/${a}/split`, { parts: [{ amount: -4 }, { amount: -6 }] });
+  expect((await post("transactions/bulk-delete", { ids: [a, b] })).deleted).toBe(4);
+  const left = await post("transactions/search", {});
+  expect(left.items.map((t: { id: number }) => t.id)).toEqual([keep]);
 });
