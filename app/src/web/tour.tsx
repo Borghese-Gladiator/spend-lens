@@ -167,7 +167,7 @@ export function useTour(version: number): [TourApi, ReactNode] {
         <section
           aria-label="Walkthrough"
           className={cn(
-            "fixed inset-x-2 top-12 z-50 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg md:inset-x-auto md:top-auto md:bottom-4 md:w-80",
+            "fixed inset-x-2 top-12 z-50 rounded-2xl border bg-popover p-4 text-popover-foreground shadow-lg shadow-primary/10 md:inset-x-auto md:top-auto md:bottom-4 md:w-80",
             side === "left" ? "md:left-60" : "md:right-4",
           )}
         >
@@ -178,7 +178,7 @@ export function useTour(version: number): [TourApi, ReactNode] {
           <div className="mt-2 flex gap-1" aria-hidden="true">
             {STEPS.map((x, i) => <span key={x.key} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-primary" : "bg-muted")} />)}
           </div>
-          <h2 className="mt-3 text-sm font-semibold">{s.title}</h2>
+          <h2 className="mt-3 text-sm font-bold">{s.title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{s.help}</p>
           {checklist?.done[s.key] && (
             <p className="mt-2 flex items-center gap-1 text-sm text-success"><Check className="size-4" aria-hidden="true" />This step is done.</p>
