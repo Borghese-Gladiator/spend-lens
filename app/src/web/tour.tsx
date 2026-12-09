@@ -82,7 +82,6 @@ export function useTour(version: number): [TourApi, ReactNode] {
   const [checklist, setChecklist] = useState<Checklist | null>(null);
   const [step, setStepState] = useState<number | null>(readStep);
   const [tick, setTick] = useState(0);
-  const [side, setSide] = useState<"left" | "right">("right");
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const setStep = useCallback((i: number | null) => {
@@ -127,8 +126,6 @@ export function useTour(version: number): [TourApi, ReactNode] {
       el = found;
       if (!el) return;
       el.setAttribute("data-tour-active", "");
-      const r = el.getBoundingClientRect();
-      setSide(r.left + r.width / 2 > window.innerWidth / 2 ? "left" : "right");
       el.scrollIntoView({ block: "center", behavior: "smooth" });
     };
     find();
@@ -166,10 +163,7 @@ export function useTour(version: number): [TourApi, ReactNode] {
       {s && step !== null && (
         <section
           aria-label="Walkthrough"
-          className={cn(
-            "fixed inset-x-2 top-12 z-50 rounded-2xl border bg-popover p-4 text-popover-foreground shadow-lg shadow-primary/10 md:inset-x-auto md:top-auto md:bottom-4 md:w-80",
-            side === "left" ? "md:left-60" : "md:right-4",
-          )}
+          className="fixed inset-x-2 top-12 z-50 rounded-2xl border bg-popover p-4 text-popover-foreground shadow-lg shadow-primary/10 md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:w-80"
         >
           <div className="flex items-center gap-2">
             <p className="flex-1 text-xs font-medium text-muted-foreground tabular-nums">Step {step + 1} of {STEPS.length}</p>
