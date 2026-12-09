@@ -1,26 +1,42 @@
-import { MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
+import { Download, MoreHorizontal, Plus, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { DateRange, Field, Pick } from "@/components/pick";
+import { Field, Pick } from "@/components/pick";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import type { Filters, Txn } from "../api";
+import type { Filters, Meta, Txn } from "../api";
 import { api, runQuery } from "../api";
+import { DateRangePicker } from "../DateRangePicker";
 import { dimValue, iso, money, money2 } from "../format";
-import { LoadState, NUM, Section, TransactionTable, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, TransactionTable, useApp, useAsync, useConfirm } from "../shared";
 
 const PAGE = 100;
 const NO_FLAGS = { uncategorized: false, unreviewed: false, pending: false };
 const BASE_FILTERS: Filters = { include_pending: true, include_excluded_categories: true };
+const TYPES = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+  { value: "adjustment", label: "Adjustment" },
+];
+type BulkField = { key: string; label: string; options?: (meta: Meta | null) => { value: string; label: string }[]; patch: (v: string) => Record<string, unknown> };
+const BULK_FIELDS: BulkField[] = [
+  { key: "category", label: "Category", options: (m) => (m?.categories ?? []).map((c) => ({ value: String(c.id), label: c.name })), patch: (v) => ({ category_id: Number(v) }) },
+  { key: "type", label: "Type", options: () => TYPES, patch: (v) => ({ type: v }) },
+  { key: "tags", label: "Tags (comma separated)", patch: (v) => ({ tags: v.split(",").map((x) => x.trim()).filter(Boolean) }) },
+  { key: "reviewed", label: "Reviewed", options: () => [{ value: "yes", label: "Reviewed" }, { value: "no", label: "Not reviewed" }], patch: (v) => ({ reviewed: v === "yes" }) },
+];
 const CHIPS = [
   ["uncategorized", "Uncategorized"],
   ["unreviewed", "Unreviewed"],
@@ -47,9 +63,9 @@ export function Transactions() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [adding, setAdding] = useState(false);
   const [dupes, setDupes] = useState(false);
-  const [bulkCat, setBulkCat] = useState<string | null>(null);
-  const [showFilters, setShowFilters] = useState(() => params.has("category") || params.has("start"));
-  const [month, setMonth] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const [showFilters, setShowFilters] = useState(() => params.has("category"));
 
   const page = cursors.length;
   const body = { filters, ...flags, ...sort, cursor: cursors[page - 1] ?? null, limit: PAGE };
@@ -68,12 +84,6 @@ export function Transactions() {
     setCursors([]);
     setFilters(BASE_FILTERS);
     setFlags(NO_FLAGS);
-    setMonth("");
-  };
-  const pickMonth = (m: string) => {
-    setMonth(m);
-    const [y, mo] = m.split("-").map(Number);
-    setF(m ? { start: `${m}-01`, end: iso(new Date(y, mo, 0)) } : { start: null, end: null });
   };
 
   const setF = (p: Partial<Filters>) => {
@@ -85,12 +95,21 @@ export function Transactions() {
     next.has(id) ? next.delete(id) : next.add(id);
     setSelected(next);
   };
-  const bulk = async (patch: Record<string, unknown>) => {
-    await api("/transactions/bulk", { ids: [...selected], patch });
-    setSelected(new Set());
-    bump();
-    if (patch.reviewed) void tour.complete("review");
+  const bulk = async (path: string, extra: { patch?: Record<string, unknown> } = {}) => {
+    try {
+      await api(path, { ids: [...selected], ...extra });
+      setSelected(new Set());
+      bump();
+      if (extra.patch?.reviewed) void tour.complete("review");
+    } catch (ex) {
+      toast.error((ex as Error).message);
+    }
   };
+  const remove = async () => {
+    if (await confirm(`Delete ${selected.size} transactions?`, "Split parts of these transactions are deleted too. You cannot undo this.")) await bulk("/transactions/bulk-delete");
+  };
+  const picked = data?.items.filter((t) => selected.has(t.id)) ?? [];
+  const pickedSum = picked.reduce((n, t) => n + t.amount, 0);
   const exportCsv = async () => {
     const res = await fetch("/api/transactions/export", {
       method: "POST",
@@ -118,32 +137,31 @@ export function Transactions() {
     ...(filters.account_ids?.length ? [{ key: "account", label: `Account: ${nameOf(meta?.accounts, filters.account_ids[0])}`, clear: () => setF({ account_ids: [] }) }] : []),
     ...(filters.category_ids?.length ? [{ key: "category", label: `Category: ${nameOf(meta?.categories, filters.category_ids[0])}`, clear: () => setF({ category_ids: [] }) }] : []),
     ...(filters.types?.length ? [{ key: "type", label: `Type: ${filters.types[0]}`, clear: () => setF({ types: [] }) }] : []),
-    ...((filters.start || filters.end) && !month ? [{ key: "date", label: `Date: ${filters.start ?? "…"} → ${filters.end ?? "…"}`, clear: () => setF({ start: null, end: null }) }] : []),
     ...CHIPS.filter(([k]) => flags[k]).map(([k, label]) => ({ key: k, label, clear: () => { setCursors([]); setFlags({ ...flags, [k]: false }); } })),
   ];
-  const summaryMonth = month || meta?.date_bounds.end?.slice(0, 7) || "";
-  const activeFilters = Number(Boolean(filters.start || filters.end)) + Number(Boolean(filters.account_ids?.length)) + Number(Boolean(filters.category_ids?.length)) + Number(Boolean(filters.types?.length)) + Object.values(flags).filter(Boolean).length;
+  const summaryMonth = (filters.start && filters.start.slice(0, 7) === filters.end?.slice(0, 7) ? filters.start.slice(0, 7) : meta?.date_bounds.end?.slice(0, 7)) || "";
+  const activeFilters = Number(Boolean(filters.account_ids?.length)) + Number(Boolean(filters.category_ids?.length)) + Number(Boolean(filters.types?.length)) + Object.values(flags).filter(Boolean).length;
 
   return (
     <div className="grid grid-cols-1 gap-4 p-4 pb-20 xl:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="grid min-w-0 grid-cols-1 content-start gap-3">
       {adding && <AddTxn onDone={() => { setAdding(false); bump(); }} />}
-      {dupes && <Duplicates />}
+      {dupes && <Duplicates onClose={() => setDupes(false)} />}
       <div role="toolbar" aria-label="Transaction filters" className="flex flex-wrap items-center gap-2">
-        <Input placeholder="Search" aria-label="Search" className="w-full sm:w-64" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
-        <Input type="month" aria-label="Month" className="w-40" value={month} onChange={(e) => pickMonth(e.target.value)} />
+        <Input placeholder="Search" aria-label="Search" className="w-full sm:w-48" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
+        <DateRangePicker start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => setF({ start: s, end: e })} />
         <Button variant="outline" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
           <SlidersHorizontal /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
         </Button>
         {narrowed && <Button variant="link" size="sm" onClick={clearAll}>Clear all</Button>}
+        <Button className="ml-auto" aria-pressed={adding} onClick={() => setAdding(!adding)}><Plus /> Add transaction</Button>
+        <Button variant="outline" onClick={exportCsv}><Download /> Export</Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" className="ml-auto" aria-label="More actions"><MoreHorizontal /></Button>
+            <Button variant="outline" size="icon" aria-label="More actions"><MoreHorizontal /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setAdding(!adding)}>{adding ? "Cancel add" : "Add transaction"}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDupes(!dupes)}>{dupes ? "Hide possible duplicates" : "Possible duplicates"}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={exportCsv}>Export CSV</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDupes(true)}>See possible duplicates</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -162,7 +180,6 @@ export function Transactions() {
       {showFilters && (
         <div className="grid gap-3 rounded-md bg-card p-4">
           <div className="flex flex-wrap items-end gap-2">
-            <DateRange label="Date range" start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => { setMonth(""); setF({ start: s, end: e }); }} />
             <Pick aria-label="Account" placeholder="All accounts" clearable className="w-44" data={accountData} value={filters.account_ids?.[0] != null ? String(filters.account_ids[0]) : null} onChange={(v) => setF({ account_ids: v ? [Number(v)] : [] })} />
             <Pick aria-label="Category" placeholder="All categories" clearable className="w-44" data={categoryData} value={filters.category_ids?.[0] != null ? String(filters.category_ids[0]) : null} onChange={(v) => setF({ category_ids: v ? [Number(v)] : [] })} />
             <Pick
@@ -170,12 +187,7 @@ export function Transactions() {
               placeholder="All types"
               clearable
               className="w-36"
-              data={[
-                { value: "expense", label: "Expense" },
-                { value: "income", label: "Income" },
-                { value: "transfer", label: "Transfer" },
-                { value: "adjustment", label: "Adjustment" },
-              ]}
+              data={TYPES}
               value={filters.types?.[0] ?? null}
               onChange={(v) => setF({ types: v ? [v] : [] })}
             />
@@ -197,15 +209,22 @@ export function Transactions() {
         </div>
       )}
       {selected.size > 0 && (
-        <div role="toolbar" aria-label="Bulk actions" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border bg-popover p-2 pl-4 text-popover-foreground shadow-lg">
-          <span className="font-semibold">{selected.size} selected</span>
-          <Pick aria-label="Set category" placeholder="Set category…" className="w-48" data={categoryData} value={bulkCat} onChange={setBulkCat} />
-          <Button size="sm" disabled={!bulkCat} onClick={() => bulk({ category_id: Number(bulkCat) })}>Apply</Button>
-          <Button size="sm" variant="outline" onClick={() => bulk({ reviewed: true })}>Mark reviewed</Button>
-          <Button size="sm" variant="outline" onClick={() => bulk({ type: "transfer" })}>Mark as transfer</Button>
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
-        </div>
+        <section aria-labelledby="selected-title" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-md bg-card p-4">
+          <h2 id="selected-title" className="w-full text-xs font-medium tracking-wider text-muted-foreground uppercase">Selected transactions</h2>
+          <dl className="flex gap-6 text-sm">
+            <div><dt className="text-muted-foreground">Selected total</dt><dd className={cn("text-base font-semibold", NUM)}>{money2(pickedSum)}</dd></div>
+            <div><dt className="text-muted-foreground">Average amount</dt><dd className={cn("text-base font-semibold", NUM)}>{money2(picked.length ? pickedSum / picked.length : 0)}</dd></div>
+          </dl>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => bulk("/transactions/bulk", { patch: { reviewed: true } })}>Mark reviewed ({selected.size})</Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Bulk edit ({selected.size})</Button>
+            <Button size="sm" variant="destructive" onClick={remove}>Delete ({selected.size})</Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Deselect all</Button>
+          </div>
+        </section>
       )}
+      {editing && <BulkEdit count={selected.size} onClose={() => setEditing(false)} onApply={async (patch) => { await bulk("/transactions/bulk", { patch }); setEditing(false); }} />}
+      {confirmDialog}
       <LoadState loading={loading && !data} error={error} empty={data?.total === 0} />
       {data && data.items.length > 0 && (
         <div data-tour="review" className="rounded-md bg-card">
@@ -224,6 +243,37 @@ export function Transactions() {
       </div>
       {summaryMonth && <MonthSummary month={summaryMonth} />}
     </div>
+  );
+}
+
+function BulkEdit({ count, onClose, onApply }: { count: number; onClose: () => void; onApply: (patch: Record<string, unknown>) => Promise<void> }) {
+  const { meta } = useApp();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const patch = Object.assign({}, ...BULK_FIELDS.filter((f) => values[f.key]).map((f) => f.patch(values[f.key])));
+  const set = (key: string, v: string | null) => setValues({ ...values, [key]: v ?? "" });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit {count} transactions</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-3">
+          {BULK_FIELDS.map((f) =>
+            f.options ? (
+              <Pick key={f.key} label={f.label} placeholder="No change" clearable data={f.options(meta)} value={values[f.key] || null} onChange={(v) => set(f.key, v)} />
+            ) : (
+              <Field key={f.key} label={f.label}>
+                {(id) => <Input id={id} placeholder="No change" value={values[f.key] ?? ""} onChange={(e) => set(f.key, e.target.value)} />}
+              </Field>
+            ),
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={Object.keys(patch).length === 0} onClick={() => onApply(patch)}>Apply</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -273,7 +323,7 @@ interface Pair {
   csv_payee: string | null;
 }
 
-function Duplicates() {
+function Duplicates({ onClose }: { onClose: () => void }) {
   const { version, bump } = useApp();
   const { data, error, loading } = useAsync(() => api<Pair[]>("/duplicates"), [version]);
   const [err, setErr] = useState<string | null>(null);
@@ -287,7 +337,7 @@ function Duplicates() {
     }
   };
   return (
-    <Section title="Possible duplicates" id="dupes-title">
+    <Section title="Possible duplicates" id="dupes-title" action={<Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X /></Button>}>
       <p className="mb-3 text-sm text-muted-foreground">A bank row and a CSV row on one account with the same amount, at most 3 days apart.</p>
       <LoadState loading={loading && !data} error={error} empty={data?.length === 0} />
       {err && <p className="text-sm text-destructive">{err}</p>}

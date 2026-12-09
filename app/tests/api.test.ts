@@ -271,3 +271,13 @@ it("merges a Plaid account into a CSV account", async () => {
   expect(await ctx.db.query("SELECT id, source, source_id FROM accounts")).toEqual([{ id: csv, source: "plaid", source_id: "acc1" }]);
   expect(await ctx.db.query("SELECT account_id FROM transactions")).toEqual([{ account_id: csv }]);
 });
+
+it("bulk-deletes rows and their split children", async () => {
+  const acct = (await post("accounts", { name: "Cash" })).id;
+  const add = async (payee: string) => (await post("transactions", { account_id: acct, date: "2026-10-01", amount: -10, payee })).id;
+  const [a, b, keep] = [await add("A"), await add("B"), await add("Keep")];
+  await call("PUT", `transactions/${a}/split`, { parts: [{ amount: -4 }, { amount: -6 }] });
+  expect((await post("transactions/bulk-delete", { ids: [a, b] })).deleted).toBe(4);
+  const left = await post("transactions/search", {});
+  expect(left.items.map((t: { id: number }) => t.id)).toEqual([keep]);
+});

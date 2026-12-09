@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle, Maximize2, Minimize2, StickyNote } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { DateRange, Pick, Segmented } from "@/components/pick";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { cn } from "@/lib/utils";
 
@@ -208,6 +209,16 @@ export function TransactionTable({
           <TableCell key={c} className="font-medium">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate" title={t.merchant}>{t.merchant}</span>
+              {t.notes && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type="button" aria-label="Note" className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground">
+                      <StickyNote className="size-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t.notes}</TooltipContent>
+                </Tooltip>
+              )}
               {t.is_pending && <Badge variant="outline" className={LABEL}>pending</Badge>}
               {t.txn_type === "transfer" && <Badge variant="outline" className={LABEL}>transfer</Badge>}
             </div>
@@ -254,10 +265,10 @@ export function TransactionTable({
                 onDrop={() => move(c)}
                 onDragEnd={() => setDragging(null)}
                 aria-sort={active ? (sort.desc ? "descending" : "ascending") : undefined}
-                className={cn("cursor-grab select-none", col.right && "text-right", dragging === c && "opacity-40")}
+                className={cn("h-11 cursor-grab text-base select-none", col.sort && onSort && "p-0", col.right && "text-right", dragging === c && "opacity-40")}
               >
                 {col.sort && onSort ? (
-                  <button type="button" className={cn("inline-flex items-center gap-1 uppercase hover:text-foreground", active && "text-foreground")} onClick={() => onSort(col.sort!)}>
+                  <button type="button" className={cn("inline-flex size-full items-center gap-1 px-2 uppercase hover:text-foreground", col.right && "justify-end", active && "text-foreground")} onClick={() => onSort(col.sort!)}>
                     {col.label}
                     {active ? (sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />) : <ArrowUpDown className="size-3 opacity-40" />}
                   </button>
@@ -446,10 +457,13 @@ export function useMeta() {
   return { meta, reloadMeta };
 }
 
-export function Section({ title, children, id, tour }: { title: string; children: React.ReactNode; id?: string; tour?: string }) {
+export function Section({ title, children, id, tour, action }: { title: string; children: React.ReactNode; id?: string; tour?: string; action?: React.ReactNode }) {
   return (
     <section aria-labelledby={id} data-tour={tour} className="min-w-0 rounded-md bg-card text-card-foreground">
-      <h2 id={id} className="px-4 pt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h2>
+      <div className="flex items-center justify-between gap-2 pr-2">
+        <h2 id={id} className="px-4 pt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h2>
+        {action}
+      </div>
       <div className="p-4">{children}</div>
     </section>
   );

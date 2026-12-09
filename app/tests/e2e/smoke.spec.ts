@@ -93,7 +93,7 @@ test.describe("flows on seeded demo data", () => {
     await expect(page.getByRole("button", { name: "Sync now" }).first()).toBeVisible();
     await page.goto("/transactions");
     await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Possible duplicates" }).click();
+    await page.getByRole("menuitem", { name: "See possible duplicates" }).click();
     await expect(page.getByRole("button", { name: "Keep bank row" }).first()).toBeVisible();
   });
 
