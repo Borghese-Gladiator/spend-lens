@@ -10,6 +10,7 @@ import { tracked } from "../history";
 import { tooMany } from "../limit";
 import { hasLiveAsk, mockAsk } from "../mock";
 import { listMerchants, MerchantRenameIn, renameMerchants, undoExecution } from "../rules";
+import { IncomeSchema, loadIncome, saveIncome } from "../savings";
 import { id, route, type Route } from "./shared";
 
 const ASK_PER_HOUR = 30;
@@ -196,6 +197,19 @@ export const setupRoutes: Route[] = [
         [`checklist_${key}`],
       );
       return { ok: true };
+    },
+  }),
+  route({
+    method: "GET", path: "income", tag: "setup", summary: "Get the yearly income settings",
+    handler: async ({ db }) => loadIncome(db),
+  }),
+  route({
+    method: "PUT", path: "income", tag: "setup", summary: "Replace the yearly income settings. An invalid body returns 400.",
+    handler: async ({ db }, { body }) => {
+      const parsed = IncomeSchema.safeParse(body);
+      if (!parsed.success) throw new HttpError(400, z.prettifyError(parsed.error));
+      await saveIncome(db, parsed.data);
+      return parsed.data;
     },
   }),
   route({
