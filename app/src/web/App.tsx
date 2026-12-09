@@ -136,7 +136,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             {!narrow && <span className="font-heading text-base font-extrabold tracking-tight">Spend Lens</span>}
             {!narrow && <Blossom className="size-4 origin-bottom" petal="fill-petal-pink" />}
           </Link>
-          <nav aria-label="Main" className="flex flex-1 flex-col gap-1 overflow-y-auto">
+          <nav aria-label="Main" className="flex flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto pr-0.5">
             {TOP.map((i) => link(i, narrow))}
             <button
               type="button"
