@@ -9,7 +9,7 @@ import { api, runQuery, type Txn } from "../api";
 import { Chart } from "../Chart";
 import type { Preset } from "../format";
 import { iso, money, pct, PRESETS, presetRange } from "../format";
-import { LoadState, NUM, Section, Toolbar, TransactionTable, useApp, useAsync } from "../shared";
+import { CARD, LoadState, NUM, Page, Section, TransactionTable, useApp, useAsync } from "../shared";
 import { STEPS } from "../tour";
 
 function SetupChecklist({ empty }: { empty: boolean }) {
@@ -31,17 +31,17 @@ function SetupChecklist({ empty }: { empty: boolean }) {
   );
   if (all) {
     return (
-      <section aria-labelledby="setup-checklist" className="flex flex-wrap items-center gap-3 rounded-md bg-card p-4 text-card-foreground">
+      <section aria-labelledby="setup-checklist" className={`${CARD} flex flex-wrap items-center gap-3 p-5`}>
         <CircleCheck className="size-5 text-success" aria-hidden="true" />
-        <h2 id="setup-checklist" className="flex-1 text-sm font-semibold">Setup done</h2>
+        <h2 id="setup-checklist" className="flex-1 text-sm font-bold">Setup done</h2>
         {actions}
       </section>
     );
   }
   return (
-    <section aria-labelledby="setup-checklist" className="rounded-md bg-card p-4 text-card-foreground">
+    <section aria-labelledby="setup-checklist" className={`${CARD} p-5`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id="setup-checklist" className="flex-1 text-base font-semibold">Set up Spend Lens</h2>
+        <h2 id="setup-checklist" className="flex-1 text-base font-bold">Set up Spend Lens</h2>
         {actions}
       </div>
       <div className="mt-3 flex items-center gap-3">
@@ -91,9 +91,9 @@ function SetupChecklist({ empty }: { empty: boolean }) {
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-md bg-card p-4">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <div className="mt-1 truncate text-3xl font-semibold">{children}</div>
+    <div className={`${CARD} p-5 transition-transform duration-200 ease-spring hover:-translate-y-0.5 motion-reduce:hover:translate-y-0`}>
+      <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">{label}</p>
+      <div className="mt-1 truncate font-heading text-3xl font-extrabold">{children}</div>
     </div>
   );
 }
@@ -122,19 +122,22 @@ export function Overview() {
   const empty = meta?.accounts.length === 0;
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4">
+    <Page
+      title="Overview"
+      subtitle="Where your money went, at a glance."
+      actions={!empty && (
+        <Pick
+          aria-label="Date range"
+          className="w-52"
+          data={PRESETS.filter((p) => p.id !== "custom").map((p) => ({ value: p.id, label: p.label }))}
+          value={preset}
+          onChange={(v) => v && setPreset(v as Preset)}
+        />
+      )}
+    >
       <SetupChecklist empty={empty} />
       {!empty && (
         <>
-          <Toolbar>
-            <Pick
-              aria-label="Date range"
-              className="w-52"
-              data={PRESETS.filter((p) => p.id !== "custom").map((p) => ({ value: p.id, label: p.label }))}
-              value={preset}
-              onChange={(v) => v && setPreset(v as Preset)}
-            />
-          </Toolbar>
           <LoadState loading={loading && !data} error={error} empty={data?.rows.length === 0} emptyText="No spending in this period." />
           {data && data.rows.length > 0 && (
             <>
@@ -163,6 +166,6 @@ export function Overview() {
           )}
         </>
       )}
-    </div>
+    </Page>
   );
 }

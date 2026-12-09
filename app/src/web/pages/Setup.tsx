@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Category } from "../api";
 import { api } from "../api";
 import { date, money2 } from "../format";
-import { EmptyState, NUM, Panel, RowMenu, useApp, useConfirm } from "../shared";
+import { CARD, EmptyState, NUM, Page, Panel, RowMenu, useApp, useConfirm } from "../shared";
 
 const EMPTY: Omit<Category, "id"> = { name: "", group_name: "", kind: "expense", exclude_from_totals: false, archived: false };
 
@@ -173,12 +173,10 @@ export function Rules() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4">
-    <>
-      <p className="mb-3 text-sm text-muted-foreground">
-        Rules run on new rows from CSV import and bank sync, in the order shown. A later rule wins over an earlier one.
-        A rule never changes a row that you edited. Editing a rule does not change rows that it already changed.
-      </p>
+    <Page
+      title="Rules"
+      subtitle="Rules run on new rows from CSV import and bank sync, in the order shown. A later rule wins over an earlier one. A rule never changes a row that you edited, and editing a rule does not change rows that it already changed."
+    >
       {rules.length === 0 && (
         <EmptyState
           text="No rules yet. A rule sets the category or merchant of new rows."
@@ -196,6 +194,7 @@ export function Rules() {
         </div>
       )}
       {rules.length > 0 && (
+      <div className={`${CARD} px-3 py-2`}>
       <Table className="text-sm" aria-label="Rules list">
         <TableHeader>
           <TableRow><TableHead>When</TableHead><TableHead>Then set</TableHead><TableHead /></TableRow>
@@ -252,11 +251,12 @@ export function Rules() {
           })}
         </TableBody>
       </Table>
+      </div>
       )}
       {confirmDialog}
 
       {preview && (
-        <div className="mt-4 grid gap-1" aria-label="Rule preview">
+        <div className={`${CARD} grid gap-1 p-5`} aria-label="Rule preview">
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold">Rule {preview.id} matches {preview.count} {preview.count === 1 ? "row" : "rows"}{preview.count > 20 ? " (first 20 shown)" : ""}</p>
             <Button size="xs" variant="ghost" onClick={() => setPreview(null)}>Close preview</Button>
@@ -278,8 +278,8 @@ export function Rules() {
         </div>
       )}
 
-      <form onSubmit={submit} data-tour="rule" className="rounded-md">
-        <p className="mt-4 text-sm font-semibold">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</p>
+      <form onSubmit={submit} data-tour="rule" className={`${CARD} p-5`}>
+        <h2 className="text-sm font-bold">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</h2>
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <Field label="Text contains" className="w-44">{(id) => <Input id={id} ref={textRef} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
           <Field label="Set merchant" className="w-40">{(id) => <Input id={id} placeholder="Starbucks" value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} />}</Field>
@@ -295,8 +295,7 @@ export function Rules() {
         </div>
         {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
       </form>
-    </>
-    </div>
+    </Page>
   );
 }
 
@@ -347,11 +346,10 @@ export function Merchants() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4">
-      <p className="text-sm text-muted-foreground">
-        Rename a merchant, or select several names and merge them into one. This makes a rule for each name, so new rows
-        get the clean name too. The bank description is not changed.
-      </p>
+    <Page
+      title="Merchants"
+      subtitle="Rename a merchant, or select several names and merge them into one. This makes a rule for each name, so new rows get the clean name too. The bank description is not changed."
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Input placeholder="Search merchants" aria-label="Search merchants" className="w-56" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Button disabled={picked.size < 2} onClick={() => open([...picked])}>Merge {picked.size > 1 ? `${picked.size} selected` : "selected"}</Button>
@@ -370,8 +368,8 @@ export function Merchants() {
       {rows.length === 0 ? (
         <EmptyState text="No merchants yet. Merchants come from imported or synced transactions." action={<Button asChild variant="outline"><a href="/accounts">Open Accounts</a></Button>} />
       ) : (
-        <div>
-          <Table className="min-w-[560px] max-w-4xl" aria-label="Merchants list">
+        <div className={`${CARD} px-3 py-2`}>
+          <Table className="min-w-[560px]" aria-label="Merchants list">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-9" />
@@ -412,7 +410,7 @@ export function Merchants() {
           </form>
         </Panel>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -426,12 +424,11 @@ export function Categories() {
     tour.complete("categories");
   };
   return (
-    <div className="grid grid-cols-1 gap-4 p-4">
-      <p className="text-sm text-muted-foreground">
-        The kind sets how a category counts. Transfer categories never count as spending or income. "Exclude" leaves a
-        category out of totals by default (for example, reimbursements). A transaction type set by hand wins over the kind.
-      </p>
-      <div data-tour="categories" className="rounded-md">
+    <Page
+      title="Categories"
+      subtitle='The kind sets how a category counts. Transfer categories never count as spending or income. "Exclude" leaves a category out of totals by default (for example, reimbursements). A transaction type set by hand wins over the kind.'
+    >
+      <div data-tour="categories" className={`${CARD} px-3 py-2`}>
       <Table className="min-w-[640px]">
         <TableHeader>
           <TableRow>
@@ -445,7 +442,7 @@ export function Categories() {
       </Table>
       </div>
       <form
-        className="flex flex-wrap items-center gap-2"
+        className={`${CARD} flex flex-wrap items-center gap-2 p-5`}
         onSubmit={async (e) => {
           e.preventDefault();
           setErr(null);
@@ -465,7 +462,7 @@ export function Categories() {
         <Button type="submit">Add category</Button>
         {err && <span className="text-sm text-destructive">{err}</span>}
       </form>
-    </div>
+    </Page>
   );
 }
 
@@ -490,12 +487,12 @@ export function TagsPage() {
     }
   };
   return (
-    <div className="grid grid-cols-1 gap-4 p-4">
-      <p className="text-sm text-muted-foreground">Rename a tag on every transaction. A rename to a tag that exists merges the two.</p>
+    <Page title="Tags" subtitle="Rename a tag on every transaction. A rename to a tag that exists merges the two.">
       {err && <p className="text-sm text-destructive" role="alert">{err}</p>}
       {rows?.length === 0 && <EmptyState text="No tags yet. Add tags on a transaction or with a rule." action={<Button asChild variant="outline"><a href="/rules">Open Rules</a></Button>} />}
       {rows && rows.length > 0 && (
-        <Table className="min-w-[420px] max-w-2xl" aria-label="Tags list">
+        <div className={`${CARD} max-w-2xl px-3 py-2`}>
+        <Table className="min-w-[420px]" aria-label="Tags list">
           <TableHeader>
             <TableRow><TableHead>Tag</TableHead><TableHead className="text-right">Count</TableHead><TableHead /></TableRow>
           </TableHeader>
@@ -522,6 +519,7 @@ export function TagsPage() {
             ))}
           </TableBody>
         </Table>
+        </div>
       )}
       {confirmDialog}
       <Dialog open={edit !== null} onOpenChange={(o) => !o && setEdit(null)}>
@@ -538,6 +536,6 @@ export function TagsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 }

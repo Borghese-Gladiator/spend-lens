@@ -1,20 +1,22 @@
+import { Check, CircleAlert, CreditCard, Info, Landmark, MoreHorizontal, Plus, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { Field, Pick } from "@/components/pick";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 import { api, type Account } from "../api";
+import { Garland } from "../Flora";
 import { ago, money2 } from "../format";
-import { LoadState, NUM, Section, Toolbar, useApp, useAsync, useConfirm } from "../shared";
+import { CARD, LoadState, NUM, Page, Section, useApp, useAsync, useConfirm } from "../shared";
 
 interface PlaidItem {
   id: number;
@@ -23,15 +25,47 @@ interface PlaidItem {
   error: string | null;
   last_synced_at: string | null;
 }
+const LILAC = "bg-secondary text-secondary-foreground";
+const PINK = "bg-primary/10 text-rose-ink";
+const CORAL = "bg-destructive-soft text-destructive";
 const TYPE_CLASS: Record<string, string> = {
-  checking: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
-  savings: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
-  "money market": "bg-teal-500/15 text-teal-700 dark:text-teal-300",
-  cd: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
-  credit: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  "credit card": "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  investment: "bg-purple-500/15 text-purple-700 dark:text-purple-300",
+  checking: LILAC,
+  savings: PINK,
+  "money market": PINK,
+  cd: PINK,
+  credit: CORAL,
+  "credit card": CORAL,
+  investment: LILAC,
 };
+const TIP_KEY = "plaid-tip-hidden";
+const MIN_SPIN_MS = 600;
+const DONE_MS = 2000;
+
+type SyncState = "busy" | "done" | undefined;
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function SyncButton({ state, label, variant, disabled, onClick }: { state: SyncState; label: string; variant: "outline" | "secondary"; disabled: boolean; onClick: () => void }) {
+  return (
+    <Button size="sm" variant={variant} disabled={disabled} onClick={onClick}>
+      {state === "done" ? (
+        <Check key="done" className="motion-safe:animate-pop" aria-hidden="true" />
+      ) : (
+        <RefreshCw className={cn("text-secondary-foreground", state === "busy" && "motion-safe:animate-spin")} aria-hidden="true" />
+      )}
+      {state === "busy" ? "Syncing…" : state === "done" ? "Synced!" : label}
+    </Button>
+  );
+}
+
+function Dot() {
+  return (
+    <span aria-hidden="true" className="relative flex size-1.5">
+      <span className="absolute inline-flex size-full rounded-full bg-destructive opacity-60 motion-safe:animate-ping" />
+      <span className="relative inline-flex size-1.5 rounded-full bg-destructive" />
+    </span>
+  );
+}
 
 interface SyncRun {
   id: number;
@@ -78,6 +112,8 @@ export function Accounts() {
   const [mergeInto, setMergeInto] = useState<string | null>(null);
   const [rename, setRename] = useState<{ id: number; value: string } | null>(null);
   const [cutover, setCutover] = useState<{ id: number; name: string; value: string } | null>(null);
+  const [syncing, setSyncing] = useState<Record<string, SyncState>>({});
+  const [tipHidden, setTipHidden] = useState(() => localStorage.getItem(TIP_KEY) === "1");
 
   const broken = (items.data ?? []).filter((i) => i.status !== "ok");
   const byItem = new Map<number, Account[]>();
@@ -102,11 +138,25 @@ export function Accounts() {
     try {
       setMsg({ text: await fn() });
       await refresh();
+      return true;
     } catch (e) {
       setMsg({ text: (e as Error).message, error: true });
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+
+  const withFeedback = async (key: string, task: () => Promise<boolean>) => {
+    setSyncing((s) => ({ ...s, [key]: "busy" }));
+    const [ok] = await Promise.all([task(), new Promise((r) => setTimeout(r, MIN_SPIN_MS))]);
+    setSyncing((s) => ({ ...s, [key]: ok ? "done" : undefined }));
+    if (ok) setTimeout(() => setSyncing((s) => ({ ...s, [key]: undefined })), DONE_MS);
+  };
+
+  const hideTip = () => {
+    localStorage.setItem(TIP_KEY, "1");
+    setTipHidden(true);
   };
 
   const connectMock = () =>
@@ -164,12 +214,12 @@ export function Accounts() {
   };
 
   const syncAll = () =>
-    run("Syncing all", async () => {
+    withFeedback("all", () => run("Syncing all", async () => {
       const r = await api<{ items: { added?: number; error?: string }[] }>("/plaid/sync-all", {});
       const failed = r.items.filter((i) => i.error).length;
       const added = r.items.reduce((n, i) => n + (i.added ?? 0), 0);
       return `Synced ${r.items.length - failed} of ${r.items.length} connections. ${added} new transactions.${failed ? ` ${failed} failed.` : ""}`;
-    });
+    }));
 
   const saveName = () => {
     const r = rename!;
@@ -180,105 +230,147 @@ export function Accounts() {
     });
   };
 
-  const syncItem = (id: number) =>
-    run("Syncing", async () => {
+  const syncItem = (id: number, name: string) =>
+    withFeedback(`i${id}`, () => run(`Syncing ${name}`, async () => {
       const r = await api<{ added: number; modified: number; removed: number }>(`/plaid/items/${id}/sync`, {});
       return `Synced: ${r.added} new, ${r.modified} updated, ${r.removed} removed.`;
-    });
+    }));
+
+  const institutions = items.data?.length ?? 0;
+  const accountCount = meta?.accounts.length ?? 0;
+  const lone = broken.length === 1 && broken[0].status === "reconnect" ? broken[0] : null;
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4">
-      <div data-tour="connect" className="grid gap-4 rounded-md">
-      <Toolbar>
-        {meta?.plaid_live ? (
-          <Button onClick={connect} disabled={busy}>Connect a bank ({meta.plaid_env})</Button>
-        ) : (
-          <span className="text-sm text-muted-foreground">Set PLAID_CLIENT_ID and PLAID_SECRET to connect real banks.</span>
-        )}
-        {(items.data?.length ?? 0) > 0 && <Button variant="outline" onClick={syncAll} disabled={busy}>Sync all</Button>}
-        <Button variant={meta?.plaid_live ? "outline" : "default"} onClick={connectMock} disabled={busy}>Add mock bank</Button>
-      </Toolbar>
-      </div>
+    <Page
+      title="Accounts"
+      subtitle="Manage connected institutions, sync status, and manual CSV accounts."
+      actions={
+        <div data-tour="connect" className="flex flex-wrap items-center gap-2 rounded-full">
+          {institutions > 0 && <SyncButton state={syncing.all} label="Sync all" variant="secondary" disabled={busy} onClick={syncAll} />}
+          {meta?.plaid_live && <Button onClick={connect} disabled={busy}>Connect a bank ({meta.plaid_env})</Button>}
+          <Button variant={meta?.plaid_live ? "outline" : "default"} onClick={connectMock} disabled={busy}><Plus aria-hidden="true" /> Add mock bank</Button>
+        </div>
+      }
+    >
+      {meta && !meta.plaid_live && !tipHidden && (
+        <div role="note" className="flex items-center gap-3 rounded-2xl border border-primary/15 bg-accent px-4 py-3">
+          <Info className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <p className="flex-1 text-sm">
+            Set <code className="rounded-md bg-card px-1 py-0.5 font-mono text-xs">PLAID_CLIENT_ID</code> and{" "}
+            <code className="rounded-md bg-card px-1 py-0.5 font-mono text-xs">PLAID_SECRET</code> to connect real banks.
+          </p>
+          <Button size="icon-xs" variant="ghost" aria-label="Dismiss" onClick={hideTip}><X /></Button>
+        </div>
+      )}
       {msg && <Alert variant={msg.error ? "destructive" : "default"} role="status">{msg.text}</Alert>}
 
       {broken.length > 0 && (
-        <Alert variant="destructive" role="alert">
-          <AlertTitle>A bank connection needs attention</AlertTitle>
-          <AlertDescription>{broken.map((i) => i.institution ?? "Bank").join(", ")}: use Reconnect, or Disconnect and connect again.</AlertDescription>
-        </Alert>
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/25 bg-destructive-soft px-4 py-3 text-destructive">
+          <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="font-heading font-bold">A bank connection needs attention</p>
+            <p className="text-sm text-destructive/90">{broken.map((i) => i.institution ?? "Bank").join(", ")}: use Reconnect, or Disconnect and connect again.</p>
+          </div>
+          {lone && <Button size="sm" disabled={busy} onClick={() => reconnect(lone.id)}>Reconnect</Button>}
+        </div>
       )}
 
-      <Section title="Accounts">
-        <LoadState empty={meta?.accounts.length === 0 && (items.data?.length ?? 0) === 0} emptyText="No accounts yet. Connect a bank, add a mock bank, or add a manual account." />
-        {groups.map((g) => (
-          <section key={g.key} aria-label={g.title} className="mb-4">
-            <div className="flex items-center justify-between gap-2 border-b py-2">
-              <div>
-                <p className="font-semibold">{g.title} <span className="font-normal text-muted-foreground">({g.accounts.length})</span></p>
-                {g.item ? (
-                  <p className={cn("text-xs", g.item.status === "ok" ? "text-muted-foreground" : "text-destructive")}>
-                    {g.item.status === "ok" ? "Connected" : g.item.status === "reconnect" ? "Sign-in needed" : g.item.error}
-                    {" · "}Last sync: <span title={g.item.last_synced_at ? new Date(g.item.last_synced_at).toLocaleString() : undefined}>{ago(g.item.last_synced_at)}</span>
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">Manual, CSV, and disconnected accounts.</p>
+      <section aria-labelledby="accounts-title" className="grid gap-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="accounts-title" className="text-xs font-bold tracking-wider text-muted-foreground uppercase">Accounts</h2>
+          {meta && <p className="text-sm text-muted-foreground tabular-nums">{plural(institutions, "institution")} · {plural(accountCount, "account")}</p>}
+        </div>
+        <LoadState empty={meta?.accounts.length === 0 && institutions === 0} emptyText="No accounts yet. Connect a bank, add a mock bank, or add a manual account." />
+        {groups.map((g) => {
+          const it = g.item;
+          const bad = it != null && it.status !== "ok";
+          return (
+            <section key={g.key} aria-label={g.title} className={cn(CARD, "relative overflow-hidden p-5", it && !bad && g.accounts.length > 0 && "pb-8", "transition-[translate,box-shadow] duration-200 ease-spring hover:-translate-y-0.5 hover:shadow-md hover:shadow-primary/10 motion-reduce:hover:translate-y-0")}>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", bad ? "bg-destructive-soft text-destructive" : "bg-secondary text-secondary-foreground")}>
+                  <Landmark className="size-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-40 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-bold">{g.title} <span className="font-normal text-muted-foreground">({g.accounts.length})</span></h3>
+                    {it ? (
+                      it.status === "ok" ? <Badge variant="secondary">Connected</Badge> : <Badge variant="destructive"><Dot />{it.status === "reconnect" ? "Sign-in needed" : "Sync error"}</Badge>
+                    ) : (
+                      <Garland />
+                    )}
+                  </div>
+                  {it ? (
+                    <p className="text-xs text-muted-foreground">
+                      Last sync: <span title={it.last_synced_at ? new Date(it.last_synced_at).toLocaleString() : undefined}>{ago(it.last_synced_at)}</span>
+                      {it.status === "error" && it.error && <span className="text-destructive"> · {it.error}</span>}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Manual, CSV, and disconnected accounts.</p>
+                  )}
+                </div>
+                {it && (
+                  <div className="flex items-center gap-2">
+                    {it.status === "reconnect" ? (
+                      <Button size="sm" disabled={busy} onClick={() => reconnect(it.id)}>Reconnect</Button>
+                    ) : (
+                      <SyncButton state={syncing[g.key]} label="Sync now" variant="outline" disabled={busy} onClick={() => syncItem(it.id, g.title)} />
+                    )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={`More actions for ${g.title}`}><MoreHorizontal /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => setRename({ id: it.id, value: g.title })}>Rename</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => disconnect(it, false)}>Disconnect</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => disconnect(it, true)}>Disconnect and delete transactions</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 )}
               </div>
-              {g.item && (
-                <div className="flex flex-wrap justify-end gap-2">
-                  {g.item.status === "reconnect" && <Button size="xs" disabled={busy} onClick={() => reconnect(g.item!.id)}>Reconnect</Button>}
-                  <Button size="xs" variant="outline" disabled={busy} onClick={() => setRename({ id: g.item!.id, value: g.title })}>Rename</Button>
-                  <Button size="xs" variant="outline" disabled={busy} onClick={() => syncItem(g.item!.id)}>Sync now</Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="xs" variant="ghost" disabled={busy}>Disconnect</Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => disconnect(g.item!, false)}>Disconnect, keep transactions</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => disconnect(g.item!, true)}>Disconnect and delete transactions</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+              {g.accounts.length > 0 ? (
+                <ul className="mt-4 grid gap-2">
+                  {g.accounts.map((a) => (
+                    <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-3 rounded-xl border bg-background/60 py-2 pr-2 pl-4 transition-colors hover:border-primary/30 hover:bg-accent/60 sm:grid-cols-[minmax(0,1fr)_6rem_5rem_7rem_2rem]">
+                      <Link className="truncate font-semibold underline-offset-4 hover:underline" href={`/transactions?account=${a.id}`} aria-label={`View transactions for ${a.name}`}>{a.name}</Link>
+                      <Badge variant="secondary" className={cn("hidden sm:inline-flex", TYPE_CLASS[a.type])}>{a.type}</Badge>
+                      <span className={cn("hidden text-right text-sm text-muted-foreground sm:block", NUM)}>{a.txn_count.toLocaleString()} txns</span>
+                      <span className={cn("text-right font-semibold", NUM, a.balance != null && a.balance > 0 && "text-success")}>{a.balance == null ? "—" : money2(a.balance)}</span>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="icon-xs" variant="ghost" aria-label={`Actions for ${a.name}`}><MoreHorizontal /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {a.source === "plaid" && <DropdownMenuItem onSelect={() => { setMerge(a); setMergeInto(null); }}>Merge into…</DropdownMenuItem>}
+                          <DropdownMenuItem onSelect={() => setCutover({ id: a.id, name: a.name, value: a.history_cutover ?? "" })}>
+                            History cutover{a.history_cutover ? `: ${a.history_cutover}` : "…"}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" onSelect={async () => {
+                            if (!(await confirm(`Delete ${a.name}?`, `All ${a.txn_count} of its transactions are deleted. You cannot undo this.`))) return;
+                            await api(`/accounts/${a.id}`, undefined, "DELETE");
+                            refresh();
+                          }}>Delete</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </li>
+                  ))}
+                </ul>
+              ) : it && (
+                <div className="mt-4 flex items-center gap-3 rounded-xl bg-accent/70 px-4 py-3 text-sm text-muted-foreground">
+                  <CreditCard className="size-5 shrink-0 text-primary motion-safe:animate-float" aria-hidden="true" />
+                  {bad ? "No accounts synced yet — reconnect to refresh your credentials and balances." : "No accounts synced yet — sync now to load them."}
                 </div>
               )}
-            </div>
-            {g.accounts.length > 0 && (
-              <Table className="min-w-[560px] text-sm">
-                <TableBody>
-                  {g.accounts.map((a) => (
-                    <TableRow key={a.id}>
-                      <TableCell>
-                        <Link className="font-medium underline-offset-4 hover:underline" href={`/transactions?account=${a.id}`} aria-label={`View transactions for ${a.name}`}>{a.name}</Link>
-                      </TableCell>
-                      <TableCell><Badge variant="secondary" className={TYPE_CLASS[a.type]}>{a.type}</Badge></TableCell>
-                      <TableCell className={cn("text-right", NUM)}>{a.txn_count} txns</TableCell>
-                      <TableCell className={cn("text-right", NUM)}>{a.balance == null ? "—" : money2(a.balance)}</TableCell>
-                      <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button size="xs" variant="ghost" aria-label={`Actions for ${a.name}`}>⋯</Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {a.source === "plaid" && <DropdownMenuItem onSelect={() => { setMerge(a); setMergeInto(null); }}>Merge into…</DropdownMenuItem>}
-                            <DropdownMenuItem onSelect={() => setCutover({ id: a.id, name: a.name, value: a.history_cutover ?? "" })}>
-                              History cutover{a.history_cutover ? `: ${a.history_cutover}` : "…"}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={async () => {
-                              if (!(await confirm(`Delete ${a.name}?`, `All ${a.txn_count} of its transactions are deleted. You cannot undo this.`))) return;
-                              await api(`/accounts/${a.id}`, undefined, "DELETE");
-                              refresh();
-                            }}>Delete</DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </section>
-        ))}
-        <AddAccount onDone={refresh} />
-      </Section>
+              {it && !bad && g.accounts.length > 0 && <Garland className="pointer-events-none absolute right-5 bottom-1.5 opacity-70" />}
+            </section>
+          );
+        })}
+        <div className={cn(CARD, "p-5")}>
+          <h3 className="mb-3 text-sm font-bold">Add a manual account</h3>
+          <AddAccount onDone={refresh} />
+        </div>
+      </section>
 
       <Dialog open={rename !== null} onOpenChange={(o) => !o && setRename(null)}>
         <DialogContent>
@@ -368,7 +460,7 @@ export function Accounts() {
           </Table>
         )}
       </Section>
-    </div>
+    </Page>
   );
 }
 
@@ -377,7 +469,7 @@ function AddAccount({ onDone }: { onDone: () => void }) {
   const [type, setType] = useState("checking");
   return (
     <form
-      className="mt-4 flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-2"
       onSubmit={async (e) => {
         e.preventDefault();
         await api("/accounts", { name, type });

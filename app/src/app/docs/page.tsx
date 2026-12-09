@@ -10,9 +10,9 @@ const ApiReference = dynamic(() => import("@/docs/ApiReference"), {
   loading: () => <p className="text-sm text-muted-foreground">Loading the API reference…</p>,
 });
 
-const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 mb-2 text-base font-semibold">{children}</h2>;
+const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 mb-2 text-base font-bold">{children}</h2>;
 const P = ({ children }: { children: React.ReactNode }) => <p className="mb-2 text-sm leading-6 text-muted-foreground">{children}</p>;
-const C = ({ children }: { children: React.ReactNode }) => <code className="rounded bg-muted px-1 py-0.5 text-xs">{children}</code>;
+const C = ({ children }: { children: React.ReactNode }) => <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{children}</code>;
 
 const TABLES: [string, string][] = [
   ["accounts", "Bank, card and manual accounts. A Plaid account links to plaid_items."],
@@ -30,7 +30,7 @@ export default function DocsPage() {
   return (
     <main className="mx-auto max-w-6xl p-6">
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Developer docs</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight">Developer docs</h1>
         <a className="text-sm underline-offset-4 hover:underline" href="/">Back to Spend Lens</a>
       </div>
       <Tabs defaultValue="architecture">

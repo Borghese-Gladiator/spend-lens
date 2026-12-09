@@ -74,7 +74,8 @@ test.describe("Accounts page", () => {
     await restoreMockBank(page);
     await page.goto("/accounts");
     const name = `Renamed ${stamp()}`;
-    await page.getByRole("region", { name: "Mock Bank" }).getByRole("button", { name: "Rename" }).click();
+    await page.getByRole("button", { name: "More actions for Mock Bank" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
     const dialog = page.getByRole("dialog", { name: "Rename connection" });
     await dialog.getByRole("textbox", { name: "Name" }).fill(name);
     await dialog.getByRole("button", { name: "Save" }).click();
@@ -82,7 +83,8 @@ test.describe("Accounts page", () => {
     await page.reload();
     await expect(page.getByRole("region", { name })).toBeVisible();
 
-    await page.getByRole("region", { name }).getByRole("button", { name: "Rename" }).click();
+    await page.getByRole("button", { name: `More actions for ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
     await page.getByRole("dialog", { name: "Rename connection" }).getByRole("textbox", { name: "Name" }).fill("Mock Bank");
     await page.getByRole("dialog", { name: "Rename connection" }).getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("region", { name: "Mock Bank" })).toBeVisible();
@@ -95,8 +97,8 @@ test.describe("Accounts page", () => {
 
     const group = page.getByRole("region", { name: "Mock Bank" });
     await expect(group).toBeVisible();
-    await group.getByRole("button", { name: "Disconnect" }).click();
-    await page.getByRole("menuitem", { name: "Disconnect, keep transactions" }).click();
+    await group.getByRole("button", { name: "More actions for Mock Bank" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
     await expect(page.getByText("Disconnected Mock Bank. Its transactions stay.")).toBeVisible();
     await expect(group).toHaveCount(0);

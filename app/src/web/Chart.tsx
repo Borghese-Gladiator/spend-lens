@@ -5,17 +5,22 @@ import type { ChartKind, Dimension, Metric, QueryRow } from "./api";
 import { TIME_DIMS } from "./api";
 import { compactMoney, dimValue, metricValue } from "./format";
 
-const THEME = {
-  series: ["#5b7be8", "#3dd68c", "#f25f6c", "#4ecdc4", "#e87ba4", "#9085e9", "#e0786f", "#c3c2b7"],
-  bar: "#5c5c58",
-  hover: "#fdb913",
-  surface: "#2f2f2f",
-  ink: "#f5f5f4",
-  ink2: "#c3c2b7",
-  grid: "#404040",
-  axis: "#525252",
-  other: "#6b6b68",
-};
+function theme() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(name).trim();
+  return {
+    series: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => v(`--chart-${i}`)),
+    bar: v("--chart-bar"),
+    hover: v("--chart-hover"),
+    surface: v("--card"),
+    ink: v("--foreground"),
+    ink2: v("--muted-foreground"),
+    grid: v("--border"),
+    axis: v("--input"),
+    other: v("--chart-8"),
+    font: getComputedStyle(document.body).fontFamily,
+  };
+}
 const MAX_SERIES = 8;
 
 export interface ChartProps {
@@ -38,10 +43,9 @@ export function resolveKind(kind: ChartKind, dims: Dimension[]): Exclude<ChartKi
 
 export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal, onPick }: ChartProps) {
   const el = useRef<HTMLDivElement>(null);
-  const t = THEME;
-
   useEffect(() => {
     if (!el.current) return;
+    const t = theme();
     const chart = echarts.init(el.current, undefined, { renderer: "svg" });
     const resolved = resolveKind(kind, dimensions);
     const [dim0, dim1] = dimensions;
@@ -56,7 +60,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
     };
     const base = {
       animationDuration: 200,
-      textStyle: { fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", color: t.ink2 },
+      textStyle: { fontFamily: t.font, color: t.ink2 },
       grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     };
 
@@ -90,7 +94,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
             breadcrumb: { show: false },
             itemStyle: { borderColor: t.surface, borderWidth: 2, gapWidth: 2, borderRadius: 4 },
             label: {
-              color: "#ffffff",
+              color: t.surface,
               fontSize: 12,
               overflow: "truncate",
               formatter: (p: any) => `${p.name}\n${fmt(p.value)}`,
@@ -201,7 +205,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
             showSymbol: shown.length < 40,
             lineStyle: { width: 2 },
             itemStyle: {
-              borderRadius: flip ? [0, 4, 4, 0] : [4, 4, 0, 0],
+              borderRadius: flip ? [0, 8, 8, 0] : [8, 8, 0, 0],
               borderColor: line ? t.surface : undefined,
               borderWidth: line ? 2 : 0,
             },
