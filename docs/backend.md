@@ -58,7 +58,7 @@ flowchart LR
 | `transaction_changes` | One row for each changed field: the source, the old value and the new value. |
 | `trips`, `trip_transactions` | A trip and its linked rows. A link can hold a part of the amount. |
 | `plaid_items`, `sync_runs` | Plaid connections (token encrypted with AES-256-GCM), the sync cursor and each sync result. |
-| `saved_queries`, `idempotency_keys`, `app_settings`, `not_duplicates` | Saved analyses, saved responses for retries, small settings, and pairs that are not duplicates. |
+| `idempotency_keys`, `app_settings`, `not_duplicates` | Saved responses for retries, small settings, and pairs that are not duplicates. |
 
 ## Add a route
 

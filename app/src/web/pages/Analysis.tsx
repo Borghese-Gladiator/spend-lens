@@ -142,8 +142,8 @@ export function ChangeTable({ result, onPick, label = "Category" }: { result: Qu
       </TableHeader>
       <TableBody>
         {result.rows.map((r) => (
-          <TableRow key={r.d0} className="cursor-pointer" onClick={() => onPick(r.d0!)}>
-            <TableCell>{r.d0}</TableCell>
+          <TableRow key={r.d0 ?? ""} className="cursor-pointer" onClick={() => onPick(r.d0!)}>
+            <TableCell>{r.d0 ?? "Total"}</TableCell>
             <TableCell className={cn("text-right", NUM)}>{money(r.previous)}</TableCell>
             <TableCell className={cn("text-right", NUM)}>{money(r.current)}</TableCell>
             <TableCell className={cn("text-right", NUM, r.diff! > 0 ? "text-destructive" : r.diff! < 0 ? "text-success" : "")}>

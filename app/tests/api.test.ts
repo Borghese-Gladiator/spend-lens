@@ -74,15 +74,6 @@ it("filters pending rows and counts each quick filter within the other filters",
   expect([searched.total, searched.counts]).toEqual([1, { uncategorized: 1, unreviewed: 1, pending: 0 }]);
 });
 
-it("round-trips saved queries", async () => {
-  const id = (await post("saved-queries", { name: "Monthly food", query: { dimensions: ["month"], metric: "avg" } })).id;
-  const saved = await (await call("GET", "saved-queries")).json();
-  expect(saved[0].id).toBe(id);
-  expect(saved[0].query.metric).toBe("avg");
-  await call("DELETE", `saved-queries/${id}`);
-  expect(await (await call("GET", "saved-queries")).json()).toEqual([]);
-});
-
 it("returns the right error codes", async () => {
   expect((await call("POST", "analytics/query", { metric: "cumulative" })).status).toBe(422);
   expect((await call("POST", "ask", { question: "how much?" })).status).toBe(503);
