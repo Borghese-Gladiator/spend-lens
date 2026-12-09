@@ -79,8 +79,8 @@ export default function Shell({ children }: { children: ReactNode }) {
     setOpened(false);
   }, [path]);
   useEffect(() => {
-    if (version) reloadMeta();
-  }, [version, reloadMeta]);
+    reloadMeta();
+  }, [version, path, reloadMeta]);
   useEffect(() => {
     api<{ institution: string | null; status: string }[]>("/plaid/items")
       .then((rows) => setBroken(rows.filter((r) => r.status !== "ok").map((r) => r.institution ?? "Bank")))

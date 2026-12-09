@@ -354,9 +354,6 @@ export function DrilldownDrawer({ drill, onClose }: { drill: Drill; onClose: () 
 export function useMeta() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const reloadMeta = useCallback(async () => setMeta(await api<Meta>("/meta")), []);
-  useEffect(() => {
-    reloadMeta();
-  }, [reloadMeta]);
   return { meta, reloadMeta };
 }
 
