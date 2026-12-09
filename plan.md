@@ -1,28 +1,23 @@
-# Interactive setup walkthrough
+# Declare a request contract for each route
 
 ## Brief
-The Overview checklist shows only 5 links. A new user gets no help after sign-in. This change adds a guided tour. The tour opens each page, outlines the control for the step, and moves to the next step when the user finishes the step.
+Each route hides its zod schema inside the handler. The API accepts a JSON body sent as `text/plain`. No test checks that every route needs a login. This change makes each route declare its contract, refuses non-JSON bodies with 415, and adds a login test for every route.
 
 ## Changes
-- `web/tour.tsx` (new): the 6 steps, the tour state (`localStorage`), the step card, the first sign-in dialog, and the outline on the target.
-- `App.tsx`: run the tour in the shell. Add `startTour` to the app context.
-- `Overview.tsx`: new checklist design (progress bar, numbered steps, help text, Show me, Restart walkthrough).
-- `server/api.ts`: `GET /checklist` returns `done`, `offered` and `reviewed`. New `POST /checklist/offered` and `POST /checklist/seen`. New Analysis step.
-- Pages: `data-tour` targets. Rules and Trips call `bump()` after a save, so the tour sees the change.
-- e2e sign-in helpers mark the dialog as shown, so the dialog does not block old tests.
+- `routes/shared.ts`: `Route` becomes `{ method, path, summary, tag, body?, query?, handler }`. A `route()` helper gives the handler the parsed types.
+- `api.ts`: `handle()` refuses a POST, PUT or PATCH body that is not `application/json` (415). It parses `body` and `query` with the route schemas and passes the parsed values. It keeps 404, 409, 422 and 500 as `{"detail": string}`.
+- `routes/*.ts`: each entry is a `route({...})` object with a summary and a tag. Handlers no longer call `.parse()`. `DELETE plaid/items/:id` declares a `query` schema for `data`.
+- `auth.ts`: the cron 401 and the 503 responses use `{"detail": string}`. The status codes do not change.
+- Tests: the request helpers send `Content-Type: application/json`.
+- `docs/TODO.md`: mark "Content type" and "Route access" as done.
 
 ## Tests
 ### unit
 - `npm run check-types`
-- `npm test` (new: `tests/checklist.test.ts`)
+- `npm test`
+- Proof tests (C1 to C4) from `awb prove`.
 
 ### manual
-1. Delete all data, or use a new database. Sign in. Check that the "Take a tour of Spend Lens?" dialog opens.
-2. Click "Start tour". Check that the app opens Accounts and outlines "Add mock bank".
-3. Click "Add mock bank". Check that the tour goes to Categories.
-4. Click Next. Check that the tour opens Transactions.
-5. Select 10 rows. Click "Mark reviewed". Check that the tour goes to Analysis.
-6. Click Next. Add a rule. Check that the tour goes to Trips.
-7. Make a trip. Check that the tour ends and the checklist shows "Setup done".
-8. Reload. Check that the dialog does not open again.
-9. On Overview, click "Restart walkthrough". Check that the tour opens Accounts.
+1. Sign in. Open Trips. Make a trip. Check that the trip shows in the list.
+2. Open Transactions. Change a category. Check that the change stays after a reload.
+3. Run `curl -X POST -H 'Content-Type: text/plain' -d '{"name":"x"}' -b <cookie> http://localhost:3000/api/trips`. Check that the status is 415.

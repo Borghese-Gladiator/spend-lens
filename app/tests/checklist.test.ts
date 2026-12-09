@@ -14,7 +14,15 @@ beforeEach(async () => {
 afterEach(() => ctx.db.close());
 
 const call = (method: string, path: string, body?: unknown) =>
-  handle(ctx, new Request(`http://test/api/${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), path.split("/"));
+  handle(
+    ctx,
+    new Request(`http://test/api/${path}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+    path.split("/"),
+  );
 const get = async () => (await call("GET", "checklist")).json();
 
 it("marks the walkthrough as offered, the Analysis step as done and the checklist as hidden", async () => {
