@@ -17,28 +17,50 @@ The icons come from a read of the code and the PRDs. No icon is a browser result
 
 ## Main tasks
 
-### 1. PRDs on usage
+### 1. Production demo
 
-- ⬜ [ ] Review each PRD. Change the user steps that do not match the intended use.
-- ⬜ [ ] Check each **Verify** step in the browser. Change its status to Works, Partial, or Missing.
+The site is https://sl-spend-lens.vercel.app. Use demo data and the Plaid sandbox. On 2026-12-09 the production Neon database had no real bank data, so the seed can go there. If real bank data comes in later, do not seed that database, because the demo rows mix with the real rows.
+
+On 2026-12-09, `/login` returned 200 and `/api/transactions` returned 401 with no cookie. So `APP_PASSWORD` and the session secret are set. Without them, each request returns 503.
+
+In the Vercel dashboard:
+
+- ⬜ [ ] Open **Settings → Environment Variables**. Make sure that `DATABASE_URL` is there.
+- ⬜ [ ] Add `CRON_SECRET`. Vercel Cron sends only that variable, so the daily sync needs it. To make a value, run `openssl rand -hex 32`.
+- ⬜ [ ] Add `PLAID_CLIENT_ID`, `PLAID_SECRET` (the sandbox secret), and `PLAID_ENV=sandbox` for Production.
+- ⬜ [ ] To turn on Ask, add `ANTHROPIC_API_KEY`.
+- ⬜ [ ] Open **Deployments**. Select **Redeploy** on the newest Production deploy, because a changed variable applies only to a new deploy.
+
+In your own terminal:
+
+- ⬜ [ ] Run the seed with the direct Neon connection string, not the `-pooler` one. The output must be `seeded N transactions`. Do not paste the string into a commit, an issue, or a chat.
+
+  ```bash
+  cd app
+  DATABASE_URL='postgres://...' npm run seed
+  ```
+
+In the browser:
+
+- ⬜ [ ] Open the site and sign in. Check that the Overview shows 2 years of data.
+- 🔍 [ ] On **Accounts**, connect a bank. In Plaid Link, select **First Platypus Bank** and sign in with `user_good` / `pass_good`.
+- 🔍 [ ] If no rows show, wait one minute and press **Sync now**. Sandbox history can be slow to become ready.
+- 🔍 [ ] Check that pending, posted, and removed rows are correct (BANK-01).
+
+### 2. PRD statuses and decisions
+
+- ⬜ [ ] Correct the PRD statuses that are out of date. The split editor (PRD 06), the History list (PRD 08), the Ask rate limit (PRD 09), and the offline page (PRD 10) exist, but their rows say Missing.
 - 🤔 [ ] Decide the rule order. The code makes the last matching rule win. The old PRD says the first rule wins (PRD 05).
 - 🤔 [ ] Decide how long to keep change history (PRD 08).
+- [x] **Light mode.** PR #66 adds a light theme. The theme follows the system setting.
 
-### 2. Plaid integration (PRD 07)
+### 3. Plaid integration (PRD 07)
 
-- 🔍 [ ] Test Plaid with sandbox keys. Connect a sandbox bank, sync, and check that pending, posted, and removed rows are correct (BANK-01).
 - 🔍 [ ] Test Reconnect (update mode) in the sandbox with a forced `ITEM_LOGIN_REQUIRED`.
 - 🟡 [ ] Show a plain reason and a plain next step for each Plaid error. The page shows the last error text now.
 - ⬜ [ ] Mark a connection as broken after three failed syncs in a row.
 - ⬜ [ ] Add Plaid webhooks for `ITEM_LOGIN_REQUIRED` and `PENDING_EXPIRATION`. Verify the signature.
 - 🔍 [ ] Test duplicate resolution with real Plaid history and migrated CSV rows.
-
-### 3. UI revamp (PRD 10)
-
-- 🤔 [ ] **Light mode.** `next-themes` is installed, but the app has a dark theme only. Decide if a light theme is necessary.
-- 🔍 [ ] **Category rename.** Run `npx tsx scripts/sentence-case-categories.ts` in `app/` one time on the real database. It changes Title Case category names to sentence case.
-- 🔍 [ ] **Mobile support.** Test on iOS Safari and Android Chrome.
-- 🟡 [ ] **PWA.** The service worker shows an offline page and does not cache `/api/` responses. Check install and the login cookie in the installed app.
 
 ### 4. Security audits
 
@@ -57,7 +79,7 @@ Write each fault in the final bug bash list with a severity. Final bug bash sect
 - ⬜ [ ] **CSP strength.** The CSP keeps `'unsafe-inline'` for scripts. Use nonces to remove it.
 - [x] **Content type.** A POST, PUT or PATCH body that is not `Content-Type: application/json` gets 415.
 - ⬜ [ ] **Webhooks.** Check that the signature check runs before any other work. Check the replay window.
-- 🟡 [ ] **Rate limits.** The login limit is 5 each minute for each IP address. On a running build, the 6th wrong password returned 429. Open: the counter is in memory, so each server instance has its own count. The Ask limit is global, is in memory, and resets on a cold start.
+- [x] **Rate limits.** The login limit is 5 each minute for each IP address. On a running build, the 6th wrong password returned 429. The login and Ask counts are in Postgres, so all server instances share them.
 - ⬜ [ ] **Key owners.** Check that a team owns the Anthropic and Plaid keys, not one person. Ask in #sdo-team if a key belongs to a personal account.
 - ⬜ [ ] **Data at rest.** Check the Neon access rules, the backup access, and the PGlite file permissions.
 - ⬜ [ ] **Repeat.** Do these audits again before each release and after each change to auth, Plaid, or Ask.
@@ -90,6 +112,7 @@ Do this after all other work. Do each step in order. Write each fault in one lis
 ### A. Prepare
 
 - ⬜ [ ] Make a copy of the database with real data. Keep the original safe.
+- 🔍 [ ] After the copy, run `npx tsx scripts/sentence-case-categories.ts` in `app/` one time on the real database. It changes Title Case category names to sentence case.
 - ⬜ [ ] Connect a Plaid sandbox bank. Keep the real connections in a different copy.
 - ⬜ [ ] Run the unit tests, lint, typecheck, and a production build. All must pass before the bash starts.
 
