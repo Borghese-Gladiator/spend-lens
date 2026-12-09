@@ -131,6 +131,38 @@ test.describe("flows on seeded demo data", () => {
   });
 });
 
+test.describe("desktop sidebar", () => {
+  test("a collapsed sidebar opens on hover and the top toggle pins it", async ({ page, viewport }) => {
+    test.skip((viewport?.width ?? 1280) < 768, "desktop project only");
+    await signIn(page);
+    const sidebar = page.getByRole("complementary").filter({ has: page.getByRole("navigation", { name: "Main" }) });
+    const width = async () => (await sidebar.boundingBox())!.width;
+    const mainX = async () => (await page.getByRole("main").boundingBox())!.x;
+    const away = () => page.mouse.move(900, 400);
+
+    const collapse = page.getByRole("button", { name: "Collapse sidebar" });
+    const overview = sidebar.getByRole("link", { name: "Overview", exact: true });
+    expect((await collapse.boundingBox())!.y).toBeLessThan((await overview.boundingBox())!.y);
+
+    await collapse.click();
+    await away();
+    await expect.poll(width).toBe(64);
+    const x = await mainX();
+
+    await sidebar.hover();
+    await expect.poll(width).toBe(240);
+    expect(await mainX()).toBe(x);
+    await away();
+    await expect.poll(width).toBe(64);
+
+    await sidebar.hover();
+    await page.getByRole("button", { name: "Keep sidebar open" }).click();
+    await away();
+    await expect.poll(width).toBe(240);
+    await expect.poll(mainX).toBeGreaterThan(x);
+  });
+});
+
 test.describe("phone layout", () => {
   test("the navigation opens from the burger menu", async ({ page, viewport }) => {
     test.skip((viewport?.width ?? 1280) > 500, "phone project only");

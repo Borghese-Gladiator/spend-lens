@@ -1,6 +1,6 @@
 import {
   ArrowLeftRight, ChartColumn, ChevronDown, CircleAlert, CircleUser, Folder, Landmark, LayoutDashboard, ListChecks, Menu,
-  PanelLeftClose, PanelLeftOpen, Plane, Settings as SettingsIcon, Sparkles, Store, Tags, Wrench,
+  Plane, Settings as SettingsIcon, Sparkles, Store, Tags, Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -69,6 +69,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [asking, setAsking] = useState(false);
   const [crumb, setCrumb] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useStored("sidebar-collapsed", false);
+  const [peek, setPeek] = useState(false);
   const [setupOpen, setSetupOpen] = useStored("sidebar-setup-open", true);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const closeDrill = useCallback(() => setDrill(null), []);
@@ -129,13 +130,16 @@ export default function Shell({ children }: { children: ReactNode }) {
     </Link>
   );
 
-  const navBody = (narrow: boolean) => (
+  const navBody = (narrow: boolean, toggle?: ReactNode) => (
     <>
-          <Link href="/" className={cn("mb-3 flex h-10 items-center gap-2.5 px-1", narrow && "justify-center px-0")} aria-label="Spend Lens home">
-            <Logo />
-            {!narrow && <span className="font-heading text-base font-extrabold tracking-tight">Spend Lens</span>}
-            {!narrow && <Blossom className="size-4 origin-bottom" petal="fill-petal-pink" />}
-          </Link>
+          <div className="mb-3 flex h-10 items-center gap-1">
+            <Link href="/" className={cn("flex min-w-0 flex-1 items-center gap-2.5 px-1", narrow && "justify-center px-0")} aria-label="Spend Lens home">
+              <Logo />
+              {!narrow && <span className="font-heading text-base font-extrabold tracking-tight">Spend Lens</span>}
+              {!narrow && !toggle && <Blossom className="size-4 origin-bottom" petal="fill-petal-pink" />}
+            </Link>
+            {!narrow && toggle}
+          </div>
           <nav aria-label="Main" className="flex flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto pr-0.5">
             {TOP.map((i) => link(i, narrow))}
             <button
@@ -165,21 +169,32 @@ export default function Shell({ children }: { children: ReactNode }) {
         <aside
           className={cn(
             "fixed inset-y-0 left-0 z-40 hidden flex-col gap-1 border-r bg-header p-3 md:flex",
-            collapsed ? "w-16" : "w-60",
+            collapsed && !peek ? "w-16" : "w-60",
+            collapsed && peek && "shadow-xl",
           )}
+          onMouseEnter={() => setPeek(true)}
+          onMouseLeave={() => setPeek(false)}
+          onFocus={() => setPeek(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setPeek(false);
+          }}
         >
-          {navBody(collapsed)}
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn("gap-2 text-muted-foreground", collapsed ? "justify-center px-0" : "justify-start px-3")}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-            {!collapsed && "Collapse"}
-          </Button>
+          {navBody(
+            collapsed && !peek,
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0"
+              aria-label={collapsed ? "Keep sidebar open" : "Collapse sidebar"}
+              title={collapsed ? "Keep sidebar open" : "Collapse sidebar"}
+              onClick={() => {
+                setCollapsed(!collapsed);
+                setPeek(false);
+              }}
+            >
+              <Blossom className={cn("size-5 origin-bottom", collapsed && "opacity-50 grayscale")} petal="fill-petal-pink" />
+            </Button>,
+          )}
         </aside>
         <Sheet open={opened} onOpenChange={setOpened}>
           <SheetContent side="left" showCloseButton={false} className="w-64 gap-1 bg-header p-3 md:hidden">
