@@ -29,6 +29,7 @@ Statuses come from a read of the code on branch `main`. No status is a browser r
 | 08 | [Change history](08-change-history.md) | See and undo each change |
 | 09 | [Ask](09-ask.md) | Get an answer in plain words |
 | 10 | [Phone use as a PWA](10-phone-pwa.md) | Use the app on a phone |
+| 11 | [Savings rate](11-savings-rate.md) | Know where the net income goes |
 
 ## Shared rules
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -7,12 +8,76 @@ import { DateRange, Pick } from "@/components/pick";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import type { AnalyticsQuery, Measure, QueryResult } from "../api";
+import type { AnalyticsQuery, Dimension, Measure, QueryResult, Savings } from "../api";
 import { runQuery } from "../api";
 import { Chart } from "../Chart";
 import type { Preset } from "../format";
 import { dimValue, iso, money, pct, PRESETS, presetRange, signedMoney } from "../format";
-import { LoadState, NUM, Section, Toolbar, useApp, useAsync } from "../shared";
+import { LoadState, NUM, Section, StatCards, Toolbar, useApp, useAsync } from "../shared";
+
+const NO_DIMS: Dimension[] = [];
+const LINES: [keyof Savings["lines"], string][] = [
+  ["gross", "Gross pay"],
+  ["federal_tax", "Federal income tax"],
+  ["social_security", "Social Security"],
+  ["medicare", "Medicare"],
+  ["ma_tax", "Massachusetts income tax"],
+  ["net_income", "Net income"],
+  ["trad_401k", "Traditional 401(k)"],
+  ["roth_401k", "Roth 401(k)"],
+  ["hsa", "HSA"],
+  ["take_home", "Take-home pay"],
+  ["spending", "Spending"],
+  ["other_savings", "Other savings"],
+  ["employer_match", "Employer match"],
+  ["retirement", "Retirement savings"],
+];
+const rate = (v: number | undefined) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+
+function SavingsRate({ start, end }: { start: string; end: string }) {
+  const { version } = useApp();
+  const { data, error, loading } = useAsync(async () => {
+    const s = await api<Savings>("/analytics/savings", { start, end });
+    const l = s.lines;
+    const donut = [["Spending", l.spending], ["Retirement", l.retirement], ["Other savings", Math.max(0, l.other_savings)]] as const;
+    return { ...s, donut: donut.map(([d0, value]) => ({ d0, value, n: 0 })) };
+  }, [start, end, version]);
+  return (
+    <Section title="Savings rate">
+      <LoadState loading={loading && !data} error={error} rows={3} />
+      {data && data.missing.length > 0 && (
+        <div className="grid justify-items-center gap-2 p-8 text-center">
+          <Link href="/settings" className="font-medium underline-offset-4 hover:underline">Add your income in Settings</Link>
+          <p className="text-sm text-muted-foreground">No income for {data.missing.join(", ")}.</p>
+        </div>
+      )}
+      {data && !data.missing.length && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid content-start gap-4">
+            <StatCards cards={[["Net savings rate", rate(data.rates?.net)], ["Retirement rate", rate(data.rates?.retirement)], ["Other savings rate", rate(data.rates?.other)]]} />
+            <Chart rows={data.donut} dimensions={NO_DIMS} metric="total" kind="pie" height={280} />
+          </div>
+          <Table aria-label="Savings breakdown" className="text-sm">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Line</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {LINES.map(([k, label]) => (
+                <TableRow key={k}>
+                  <TableCell>{label}</TableCell>
+                  <TableCell className={cn("text-right", NUM)}>{money(data.lines[k])}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </Section>
+  );
+}
 
 const base = (measure: Measure, start: string, end: string, extra: Partial<AnalyticsQuery> = {}): AnalyticsQuery => ({
   measure,
@@ -116,6 +181,7 @@ export function Analysis() {
           </div>
         </>
       )}
+      <SavingsRate start={start} end={end} />
     </div>
   );
 }

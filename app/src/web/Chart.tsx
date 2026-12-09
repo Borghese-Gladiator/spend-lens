@@ -61,7 +61,24 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
     };
 
     let option: echarts.EChartsOption;
-    if (resolved === "treemap") {
+    if (resolved === "pie") {
+      option = {
+        ...base,
+        color: t.series,
+        tooltip: { ...tooltip, trigger: "item" },
+        legend: { bottom: 0, icon: "roundRect", itemWidth: 10, itemHeight: 10, textStyle: { color: t.ink2 } },
+        series: [
+          {
+            type: "pie",
+            radius: ["50%", "75%"],
+            center: ["50%", "45%"],
+            label: { show: false },
+            itemStyle: { borderColor: t.surface, borderWidth: 2 },
+            data: rows.map((r) => ({ name: dimValue(dim0, r.d0), value: r.value ?? 0, raw: r.d0 })),
+          },
+        ],
+      };
+    } else if (resolved === "treemap") {
       option = {
         ...base,
         tooltip: { ...tooltip, formatter: (p: any) => `${p.name}<br/><b>${fmt(p.value)}</b>` },

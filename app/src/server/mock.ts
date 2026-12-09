@@ -174,6 +174,8 @@ export async function seedDemo(db: Db): Promise<number> {
        FROM (VALUES ('plaid', 'mock-dup', ?, 'CORNER GROCERY'), ('csv', 'mock-dup-csv', ?, 'Corner Grocery')) v(s, sid, d, p)`,
       [new Date(end - 10 * 86_400_000).toISOString().slice(0, 10), new Date(end - 8 * 86_400_000).toISOString().slice(0, 10)],
     );
+    const income = { year: today.getFullYear() - 1, status: "single", gross: 140000, trad_401k: 23500, roth_401k: 0, employer_match: 5000, hsa: 4300 };
+    await tx.query("INSERT INTO app_settings (key, value) VALUES ('income', ?) ON CONFLICT (key) DO NOTHING", [JSON.stringify({ years: [income] })]);
   });
   return rows.length;
 }

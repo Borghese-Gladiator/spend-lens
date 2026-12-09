@@ -5,7 +5,46 @@ export type Dimension =
   | "category" | "category_group" | "merchant" | "account" | "tag" | "type"
   | "day_of_week" | "month_of_year" | "weekend" | "trip";
 export type Compare = "none" | "previous_period" | "same_period_last_year" | "custom";
-export type ChartKind = "auto" | "bar" | "line" | "area" | "stacked_bar" | "treemap" | "table";
+export type ChartKind = "auto" | "bar" | "line" | "area" | "stacked_bar" | "treemap" | "pie" | "table";
+
+export type FilingStatus = "single" | "married_joint" | "head_of_household";
+
+export interface IncomeYear {
+  year: number;
+  status: FilingStatus;
+  gross: number;
+  trad_401k: number;
+  roth_401k: number;
+  employer_match: number;
+  hsa: number;
+}
+
+export interface Income {
+  years: IncomeYear[];
+}
+
+export interface Savings {
+  start: string;
+  end: string;
+  missing: number[];
+  lines: {
+    gross: number;
+    federal_tax: number;
+    social_security: number;
+    medicare: number;
+    ma_tax: number;
+    trad_401k: number;
+    roth_401k: number;
+    hsa: number;
+    employer_match: number;
+    take_home: number;
+    net_income: number;
+    spending: number;
+    retirement: number;
+    other_savings: number;
+  };
+  rates: { net: number; retirement: number; other: number; spending: number } | null;
+}
 
 export interface Filters {
   start?: string | null;
