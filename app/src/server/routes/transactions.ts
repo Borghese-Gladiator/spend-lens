@@ -125,12 +125,19 @@ export const transactionRoutes: Route[] = [
     },
   }),
   route({
-    method: "POST", path: "transactions/bulk", tag: "transactions", summary: "Change many transactions at one time",
+    method: "POST", path: "transactions/bulk", tag: "transactions", summary: "Change many transactions at one time. Undo it with rule-executions/:id/undo",
     body: BulkPatch,
-    handler: async ({ db }, { body: b }) => {
-      await patchTxns(db, b.ids, b.patch);
-      return { updated: b.ids.length };
-    },
+    handler: async ({ db }, { body: b }) =>
+      db.tx(async (t) => {
+        const old = await t.query(
+          `SELECT id, category_id, merchant, tags, notes, type, reviewed, user_edited
+           FROM transactions WHERE id = ANY(?::bigint[]) ORDER BY id FOR UPDATE`,
+          [b.ids],
+        );
+        const exec = await one<{ id: number }>(t, "INSERT INTO rule_executions (rule_id, old_values) VALUES (NULL, ?) RETURNING id", [JSON.stringify(old)]);
+        await patchTxns(t, b.ids, b.patch);
+        return { updated: old.length, execution_id: Number(exec!.id) };
+      }),
   }),
   route({
     method: "POST", path: "transactions/bulk-delete", tag: "transactions", summary: "Delete many manual or CSV transactions and their split parts",

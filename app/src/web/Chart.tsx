@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { ChartKind, Dimension, Metric, QueryRow } from "./api";
 import { TIME_DIMS } from "./api";
 import { compactMoney, dimValue, metricValue } from "./format";
+import { EmptyState } from "./shared";
 
 function theme() {
   const css = getComputedStyle(document.documentElement);
@@ -241,5 +242,6 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
     };
   }, [rows, dimensions, metric, kind, horizontal, onPick]);
 
+  if (!rows.length) return <EmptyState text="Nothing to show for this range. Transfers and pending transactions do not count." />;
   return <div ref={el} style={{ height, width: "100%", cursor: onPick ? "pointer" : undefined }} />;
 }

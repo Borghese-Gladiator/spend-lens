@@ -97,10 +97,25 @@ export function Transactions() {
   };
   const bulk = async (path: string, extra: { patch?: Record<string, unknown> } = {}) => {
     try {
-      await api(path, { ids: [...selected], ...extra });
+      const r = await api<{ execution_id?: number }>(path, { ids: [...selected], ...extra });
+      const n = selected.size;
       setSelected(new Set());
       bump();
       if (extra.patch?.reviewed) void tour.complete("review");
+      if (r.execution_id)
+        toast.success(`Changed ${n} ${n === 1 ? "transaction" : "transactions"}`, {
+          duration: 10_000,
+          action: { label: "Undo", onClick: () => void undo(r.execution_id!) },
+        });
+    } catch (ex) {
+      toast.error((ex as Error).message);
+    }
+  };
+  const undo = async (exec: number) => {
+    try {
+      const { restored } = await api<{ restored: number }>(`/rule-executions/${exec}/undo`, {});
+      bump();
+      toast.success(`Restored ${restored} ${restored === 1 ? "transaction" : "transactions"}`);
     } catch (ex) {
       toast.error((ex as Error).message);
     }
@@ -223,7 +238,11 @@ export function Transactions() {
           </div>
         </section>
       )}
-      {editing && <BulkEdit count={selected.size} onClose={() => setEditing(false)} onApply={async (patch) => { await bulk("/transactions/bulk", { patch }); setEditing(false); }} />}
+      {editing && <BulkEdit count={selected.size} onClose={() => setEditing(false)} onApply={async (patch) => {
+        if (!(await confirm(`Change ${selected.size} transactions?`, "A message with an Undo button shows after the change.", "Change"))) return;
+        await bulk("/transactions/bulk", { patch });
+        setEditing(false);
+      }} />}
       {confirmDialog}
       <LoadState loading={loading && !data} error={error} empty={data?.total === 0} />
       {data && data.items.length > 0 && (

@@ -236,7 +236,7 @@ export const setupRoutes: Route[] = [
     handler: async ({ db }, { body }) => importCsv(db, body),
   }),
   route({
-    method: "POST", path: "rule-executions/:id/undo", tag: "rules", summary: "Undo one rule run",
+    method: "POST", path: "rule-executions/:id/undo", tag: "rules", summary: "Undo one rule run or bulk edit",
     handler: async ({ db }, { params }) => {
       const out = await undoExecution(db, id(params[0]));
       if (!out) throw new HttpError(404, "execution not found");

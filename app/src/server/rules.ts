@@ -161,9 +161,11 @@ export const undoExecution = (db: Db, execId: number) =>
     const rows = await tracked(t, ids, "undo", null, () =>
       t.query(
         `UPDATE transactions t SET category_id = o.category_id, merchant = o.merchant, tags = o.tags,
-           reviewed = o.reviewed, type = o.type, updated_at = now()
-         FROM rule_executions e,
-              jsonb_to_recordset(e.old_values) AS o(id BIGINT, category_id BIGINT, merchant TEXT, tags TEXT[], reviewed BOOLEAN, type TEXT)
+           reviewed = o.reviewed, type = o.type,
+           notes = CASE WHEN x.v -> 'notes' IS NULL THEN t.notes ELSE o.notes END,
+           user_edited = COALESCE(o.user_edited, t.user_edited), updated_at = now()
+         FROM rule_executions e, jsonb_array_elements(e.old_values) AS x(v),
+              jsonb_to_record(x.v) AS o(id BIGINT, category_id BIGINT, merchant TEXT, tags TEXT[], notes TEXT, reviewed BOOLEAN, type TEXT, user_edited BOOLEAN)
          WHERE e.id = ? AND t.id = o.id RETURNING t.id`,
         [execId],
       ),
