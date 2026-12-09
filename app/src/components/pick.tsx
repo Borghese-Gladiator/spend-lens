@@ -91,13 +91,13 @@ export function Segmented({
   label, value, onChange, data,
 }: { label: string; value: string; onChange: (v: string) => void; data: (Opt)[] }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-input bg-card p-0.5">
       {data.map((o) => (
         <label
           key={o.value}
           className={cn(
-            "cursor-pointer rounded-sm px-3 py-1 text-sm",
-            value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+            "cursor-pointer rounded-full px-3 py-1 text-sm font-medium transition-colors",
+            value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             o.disabled && "pointer-events-none opacity-50",
           )}
         >
@@ -122,10 +122,10 @@ export function DateRange({
   return (
     <div role="group" aria-label={label} className={cn("flex items-end gap-2", className)}>
       <Field label={`${label} from`}>
-        {(id) => <input id={id} type="date" className="h-9 rounded-md border bg-transparent px-2 text-sm" value={start ?? ""} max={end ?? undefined} onChange={(e) => onChange(e.target.value || null, end)} />}
+        {(id) => <input id={id} type="date" className="h-9 rounded-lg border border-input bg-card px-2 text-sm" value={start ?? ""} max={end ?? undefined} onChange={(e) => onChange(e.target.value || null, end)} />}
       </Field>
       <Field label={`${label} to`}>
-        {(id) => <input id={id} type="date" className="h-9 rounded-md border bg-transparent px-2 text-sm" value={end ?? ""} min={start ?? undefined} onChange={(e) => onChange(start, e.target.value || null)} />}
+        {(id) => <input id={id} type="date" className="h-9 rounded-lg border border-input bg-card px-2 text-sm" value={end ?? ""} min={start ?? undefined} onChange={(e) => onChange(start, e.target.value || null)} />}
       </Field>
     </div>
   );

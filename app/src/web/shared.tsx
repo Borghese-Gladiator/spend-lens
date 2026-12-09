@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle, MoreHorizontal } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 import type { Drill, Meta, Txn } from "./api";
 import { api } from "./api";
+import { Blossom, Garland } from "./Flora";
 import { date, money2 } from "./format";
 
 interface AppCtx {
@@ -66,7 +67,8 @@ export function LoadState({
 
 export function EmptyState({ text, action }: { text: string; action?: React.ReactNode }) {
   return (
-    <div className="grid justify-items-center gap-3 p-8 text-center">
+    <div className="grid justify-items-center gap-3 rounded-2xl bg-accent/60 p-8 text-center">
+      <Blossom className="size-8 motion-safe:animate-float" petal="fill-petal-rose" />
       <p className="text-muted-foreground">{text}</p>
       {action}
     </div>
@@ -78,8 +80,8 @@ export function StatCards({ cards }: { cards: [string, string][] }) {
     <div className="grid auto-cols-fr grid-flow-col gap-4">
       {cards.map(([label, value]) => (
         <Card key={label} aria-label={label} className="gap-1 p-4">
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className={`text-xl font-semibold ${NUM}`}>{value}</p>
+          <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">{label}</p>
+          <p className={`text-2xl font-bold ${NUM}`}>{value}</p>
         </Card>
       ))}
     </div>
@@ -90,7 +92,7 @@ export function RowMenu({ label, items }: { label: string; items: { label: strin
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="xs" variant="ghost" aria-label={`Actions for ${label}`}>⋯</Button>
+        <Button size="icon-xs" variant="ghost" aria-label={`Actions for ${label}`}><MoreHorizontal /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {items.map((i) => <DropdownMenuItem key={i.label} onSelect={i.onSelect}>{i.label}</DropdownMenuItem>)}
@@ -133,7 +135,7 @@ export function useConfirm() {
   return [confirm, dialog] as const;
 }
 
-export const NUM = "font-mono tabular-nums whitespace-nowrap";
+export const NUM = "tabular-nums whitespace-nowrap";
 
 export function Amount({ v }: { v: number }) {
   return <span className={`${NUM} ${v > 0 ? "text-success" : ""}`}>{money2(v)}</span>;
@@ -148,7 +150,7 @@ const COLS: Record<ColId, { label: string; sort?: string; right?: boolean; width
   account: { label: "Account", sort: "account", width: "w-36" },
   tags: { label: "Tags", width: "w-40" },
 };
-const LABEL = "max-w-full truncate rounded-sm px-1.5 font-normal";
+const LABEL = "max-w-full truncate px-2 font-medium";
 const DEFAULT_ORDER = Object.keys(COLS) as ColId[];
 const ORDER_KEY = "txn-columns";
 
@@ -295,7 +297,7 @@ export function Panel({ title, subtitle, onClose, children }: { title: React.Rea
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl">
         <SheetHeader>
-          <SheetTitle className="text-lg">{title}</SheetTitle>
+          <SheetTitle className="font-heading text-lg font-bold">{title}</SheetTitle>
           <SheetDescription asChild><div>{subtitle}</div></SheetDescription>
         </SheetHeader>
         <div className="px-4 pb-6">{children}</div>
@@ -358,15 +360,33 @@ export function useMeta() {
   return { meta, reloadMeta };
 }
 
+export const CARD = "min-w-0 rounded-2xl border bg-card text-card-foreground shadow-xs";
+
 export function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
-    <section aria-labelledby={id} className="min-w-0 rounded-md bg-card text-card-foreground">
-      <h2 id={id} className="px-4 pt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h2>
-      <div className="p-4">{children}</div>
+    <section aria-labelledby={id} className={CARD}>
+      <h2 id={id} className="px-5 pt-4 text-xs font-bold tracking-wider text-muted-foreground uppercase">{title}</h2>
+      <div className="p-5 pt-3">{children}</div>
     </section>
   );
 }
 
-export function Toolbar({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>;
+export function Page({
+  title, subtitle, actions, children, className,
+}: { title: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <div className="mx-auto grid w-full max-w-7xl grid-cols-1 content-start gap-5 px-4 py-6 md:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-end gap-2">
+            <h1 className="truncate text-2xl font-extrabold tracking-tight">{title}</h1>
+            <Garland className="mb-1.5 shrink-0" />
+          </div>
+          {subtitle && <p className="mt-1 max-w-3xl text-muted-foreground">{subtitle}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </header>
+      <div className={cn("grid min-w-0 grid-cols-1 content-start gap-5", className)}>{children}</div>
+    </div>
+  );
 }

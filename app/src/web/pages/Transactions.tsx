@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import type { Filters, Txn } from "../api";
 import { api, runQuery } from "../api";
 import { dimValue, iso, money, money2 } from "../format";
-import { LoadState, NUM, Section, TransactionTable, useApp, useAsync } from "../shared";
+import { CARD, LoadState, NUM, Page, Section, TransactionTable, useApp, useAsync } from "../shared";
 
 const PAGE = 100;
 const NO_FLAGS = { uncategorized: false, unreviewed: false, pending: false };
@@ -124,7 +124,7 @@ export function Transactions() {
   const activeFilters = Number(Boolean(filters.start || filters.end)) + Number(Boolean(filters.account_ids?.length)) + Number(Boolean(filters.category_ids?.length)) + Number(Boolean(filters.types?.length)) + Object.values(flags).filter(Boolean).length;
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4 pb-20 xl:grid-cols-[minmax(0,1fr)_16rem]">
+    <Page title="Transactions" subtitle="Search, filter, and review every transaction." className="pb-16 xl:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="grid min-w-0 grid-cols-1 content-start gap-3">
       {adding && <AddTxn onDone={() => { setAdding(false); bump(); }} />}
       {dupes && <Duplicates />}
@@ -149,7 +149,7 @@ export function Transactions() {
       {chips.length > 0 && (
         <ul aria-label="Active filters" className="flex flex-wrap gap-1.5">
           {chips.map((c) => (
-            <li key={c.key} className="inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-xs">
+            <li key={c.key} className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-accent py-0.5 pr-1 pl-2.5 text-xs font-medium">
               {c.label}
               <button type="button" aria-label={`Remove ${c.label}`} className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={c.clear}>
                 <X className="size-3" />
@@ -159,7 +159,7 @@ export function Transactions() {
         </ul>
       )}
       {showFilters && (
-        <div className="grid gap-3 rounded-md bg-card p-4">
+        <div className={`${CARD} grid gap-3 p-5`}>
           <div className="flex flex-wrap items-end gap-2">
             <DateRange label="Date range" start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => { setMonth(""); setF({ start: s, end: e }); }} />
             <Pick aria-label="Account" placeholder="All accounts" clearable className="w-44" data={accountData} value={filters.account_ids?.[0] != null ? String(filters.account_ids[0]) : null} onChange={(v) => setF({ account_ids: v ? [Number(v)] : [] })} />
@@ -184,8 +184,8 @@ export function Transactions() {
               <Label
                 key={key}
                 className={cn(
-                  "cursor-pointer rounded-full border px-3 py-1 text-xs font-normal",
-                  flags[key] ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
+                  "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  flags[key] ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Checkbox className="sr-only" checked={flags[key]} onCheckedChange={(on) => { setCursors([]); setFlags({ ...flags, [key]: on === true }); }} />
@@ -196,7 +196,7 @@ export function Transactions() {
         </div>
       )}
       {selected.size > 0 && (
-        <div role="toolbar" aria-label="Bulk actions" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border bg-popover p-2 pl-4 text-popover-foreground shadow-lg">
+        <div role="toolbar" aria-label="Bulk actions" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-full border bg-popover p-2 pl-5 text-popover-foreground shadow-lg shadow-primary/10">
           <span className="font-semibold">{selected.size} selected</span>
           <Pick aria-label="Set category" placeholder="Set category…" className="w-48" data={categoryData} value={bulkCat} onChange={setBulkCat} />
           <Button size="sm" disabled={!bulkCat} onClick={() => bulk({ category_id: Number(bulkCat) })}>Apply</Button>
@@ -207,7 +207,7 @@ export function Transactions() {
       )}
       <LoadState loading={loading && !data} error={error} empty={data?.total === 0} />
       {data && data.items.length > 0 && (
-        <div className="rounded-md bg-card">
+        <div className={`${CARD} overflow-hidden`}>
           <TransactionTable items={data.items} onRowClick={(t) => openTxn(t.id)} selected={selected} onToggle={toggle} onToggleAll={toggleAll} sort={sort} onSort={onSort} />
           <div className="flex items-center justify-between gap-4 border-t p-3">
             <span className="text-sm text-muted-foreground">
@@ -222,7 +222,7 @@ export function Transactions() {
       )}
       </div>
       {summaryMonth && <MonthSummary month={summaryMonth} />}
-    </div>
+    </Page>
   );
 }
 
@@ -236,8 +236,8 @@ function MonthSummary({ month }: { month: string }) {
   );
   const total = data?.rows.reduce((n, r) => n + (r.value ?? 0), 0) ?? 0;
   return (
-    <aside aria-labelledby="month-summary-title" className="hidden min-w-0 self-start rounded-md bg-card xl:block">
-      <h2 id="month-summary-title" className="px-4 pt-3 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+    <aside aria-labelledby="month-summary-title" className={`${CARD} hidden self-start xl:block`}>
+      <h2 id="month-summary-title" className="px-5 pt-4 text-xs font-bold tracking-wider text-muted-foreground uppercase">
         Month summary · {dimValue("month", filters.start)}
       </h2>
       <div className="p-4">

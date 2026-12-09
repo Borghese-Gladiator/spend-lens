@@ -27,7 +27,7 @@ test.describe("destructive flows (file name sorts last so other files see the se
     await page.goto("/accounts");
     await expect(page.getByRole("link", { name: /View transactions for Mock Bank Checking/ })).toBeVisible();
 
-    await page.getByRole("region", { name: "Mock Bank" }).getByRole("button", { name: "Disconnect" }).click();
+    await page.getByRole("button", { name: "More actions for Mock Bank" }).click();
     await page.getByRole("menuitem", { name: "Disconnect and delete transactions" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Disconnected Mock Bank and deleted its data.")).toBeVisible();

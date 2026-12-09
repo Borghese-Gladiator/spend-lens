@@ -87,7 +87,7 @@ test.describe("flows on seeded demo data", () => {
   test("Accounts: the mock bank shows a connection that needs reconnect and the duplicate pair", async ({ page }) => {
     await signIn(page);
     await page.goto("/accounts");
-    await expect(page.getByRole("button", { name: "Reconnect" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reconnect" }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Sync now" }).first()).toBeVisible();
     await page.goto("/transactions");
     await page.getByRole("button", { name: "More actions" }).click();

@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, runQuery, type AnalyticsQuery, type Txn } from "../api";
 import { Chart } from "../Chart";
 import { date, dateRange, money2 } from "../format";
-import { Amount, EmptyState, LoadState, NUM, RowMenu, Section, StatCards, useApp, useAsync, useConfirm } from "../shared";
+import { Amount, CARD, EmptyState, LoadState, NUM, Page, RowMenu, Section, StatCards, useApp, useAsync, useConfirm } from "../shared";
 
 interface Trip {
   id: number;
@@ -67,7 +67,7 @@ function Summary({ trip, version }: { trip: Trip; version: number }) {
     ["Count", has ? String(count) : "—"],
   ];
   return (
-    <div className="mb-4 grid gap-4">
+    <div className="grid gap-5">
       <StatCards cards={cards} />
       {cats.rows.length > 0 && (
         <Section title="By category">
@@ -110,11 +110,11 @@ function TripPage({ trip }: { trip: Trip }) {
     });
 
   return (
-    <div className="mx-auto max-w-screen-xl px-4 py-6">
-      <p className="mb-4 text-subtle-foreground tabular-nums">{dateRange(trip.start_date, trip.end_date)}</p>
+    <Page title={trip.name} subtitle={<span className="tabular-nums">{dateRange(trip.start_date, trip.end_date)}</span>}>
       <Summary trip={trip} version={version} />
       {(linked.data ?? []).length > 0 && (
-        <Table className="mb-4 max-w-3xl" aria-label="Trip transactions">
+        <div className={`${CARD} max-w-3xl px-3 py-2`}>
+        <Table aria-label="Trip transactions">
           <TableBody>
             {(linked.data ?? []).map((t) => (
               <TableRow key={t.id}>
@@ -125,6 +125,7 @@ function TripPage({ trip }: { trip: Trip }) {
             ))}
           </TableBody>
         </Table>
+        </div>
       )}
       {!reviewing && (linked.data?.length === 0 ? (
         <EmptyState
@@ -132,7 +133,7 @@ function TripPage({ trip }: { trip: Trip }) {
           action={<Button onClick={() => setReviewing(true)}>Review suggestions</Button>}
         />
       ) : (
-        linked.data && <Button onClick={() => setReviewing(true)}>Review suggestions</Button>
+        linked.data && <div><Button onClick={() => setReviewing(true)}>Review suggestions</Button></div>
       ))}
       {reviewing && (
         <div className="grid gap-4">
@@ -163,7 +164,7 @@ function TripPage({ trip }: { trip: Trip }) {
           )}
         </div>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -196,12 +197,7 @@ export function Trips() {
   const list = trips.data ?? [];
   const create = () => setDraft({ name: "", start_date: "", end_date: "" });
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
-      {list.length > 0 && (
-        <div className="mb-4 flex items-center justify-end">
-          <Button onClick={create}>New trip</Button>
-        </div>
-      )}
+    <Page title="Trips" subtitle="Group the spending of a trip and see what it cost." actions={list.length > 0 && <Button onClick={create}>New trip</Button>}>
       <LoadState
         loading={trips.loading && !trips.data}
         error={trips.error}
@@ -210,6 +206,7 @@ export function Trips() {
         action={<Button onClick={create}>New trip</Button>}
       />
       {list.length > 0 && (
+        <div className={`${CARD} px-3 py-2`}>
         <Table aria-label="Trips list">
           <TableHeader>
             <TableRow>
@@ -248,6 +245,7 @@ export function Trips() {
             ))}
           </TableBody>
         </Table>
+        </div>
       )}
       {confirmDialog}
       <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
@@ -271,7 +269,7 @@ export function Trips() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 }
 

@@ -1,6 +1,6 @@
 import {
-  ArrowLeftRight, ChartColumn, ChevronDown, CircleUser, Folder, Landmark, LayoutDashboard, ListChecks, Menu,
-  MessageSquare, PanelLeftClose, PanelLeftOpen, Plane, Settings as SettingsIcon, Store, Tags, Wrench,
+  ArrowLeftRight, ChartColumn, ChevronDown, CircleAlert, CircleUser, Folder, Landmark, LayoutDashboard, ListChecks, Menu,
+  PanelLeftClose, PanelLeftOpen, Plane, Settings as SettingsIcon, Sparkles, Store, Tags, Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,8 +13,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils";
 
 import { AskDrawer } from "./AskDrawer";
+import { Blossom, Garden, Garland } from "./Flora";
 import { api, type Drill } from "./api";
-import { Ctx, DrilldownDrawer, useMeta } from "./shared";
+import { CARD, Ctx, DrilldownDrawer, useMeta } from "./shared";
 import { TxnDetail } from "./TxnDetail";
 
 type Item = { href: string; label: string; icon: typeof Menu };
@@ -52,14 +53,8 @@ async function signOut() {
   location.href = "/login";
 }
 
-function Logo() {
-  return (
-    <svg role="img" aria-label="Spend Lens logo" viewBox="0 0 24 24" className="size-5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <circle cx="10" cy="10" r="6.5" />
-      <path d="M7 10.5a3 3 0 0 1 3-3" />
-      <path d="m15 15 5.5 5.5" />
-    </svg>
-  );
+export function Logo({ className }: { className?: string }) {
+  return <img src="/icon.svg" alt="Spend Lens logo" className={cn("size-8 shrink-0 rounded-xl shadow-sm shadow-primary/30", className)} />;
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -103,35 +98,50 @@ export default function Shell({ children }: { children: ReactNode }) {
       aria-label={narrow ? i.label : undefined}
       aria-current={isActive(i.href) ? "page" : undefined}
       className={cn(
-        "relative flex h-8 items-center gap-2 rounded-md px-2 text-muted-foreground hover:bg-accent hover:text-foreground",
-        nested && !narrow && "pl-7",
-        isActive(i.href) && "bg-accent font-medium text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
+        "relative flex h-9 items-center gap-2.5 rounded-full px-3 font-medium text-muted-foreground transition-[translate,background-color,color] duration-200 ease-spring hover:translate-x-0.5 hover:bg-accent hover:text-foreground motion-reduce:hover:translate-x-0",
+        narrow && "justify-center px-0",
+        nested && !narrow && "pl-8",
+        isActive(i.href) && "bg-primary font-semibold text-primary-foreground shadow-sm shadow-primary/25 hover:bg-primary hover:text-primary-foreground",
       )}
     >
       <i.icon className="size-4 shrink-0" aria-hidden="true" />
       {!narrow && <span className="flex-1 truncate">{i.label}</span>}
       {!narrow && i.href === "/transactions" && txnCount ? (
-        <span aria-hidden="true" className="text-xs text-subtle-foreground tabular-nums">{txnCount.toLocaleString()}</span>
+        <span
+          aria-hidden="true"
+          data-testid="txn-count"
+          className={cn(
+            "rounded-full px-2 py-0.5 text-xs font-bold tabular-nums",
+            isActive(i.href) ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground",
+          )}
+        >
+          {txnCount.toLocaleString()}
+        </span>
       ) : i.href === "/accounts" && broken.length > 0 ? (
-        <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
+        <span data-testid="attention-dot" className={cn("relative flex size-2.5", narrow && "absolute top-1.5 right-1.5")}>
+          <span className={cn("absolute inline-flex size-full rounded-full opacity-60 motion-safe:animate-ping", isActive(i.href) ? "bg-primary-foreground" : "bg-destructive")} />
+          <span className={cn("relative inline-flex size-2.5 rounded-full ring-2", isActive(i.href) ? "bg-primary-foreground ring-primary" : "bg-destructive ring-header")} />
+          <span className="sr-only">(needs attention)</span>
+        </span>
       ) : null}
     </Link>
   );
 
   const navBody = (narrow: boolean) => (
     <>
-          <Link href="/" className="flex h-8 items-center gap-2 px-2 mb-2" aria-label="Spend Lens home">
+          <Link href="/" className={cn("mb-3 flex h-10 items-center gap-2.5 px-1", narrow && "justify-center px-0")} aria-label="Spend Lens home">
             <Logo />
-            {!narrow && <span className="font-semibold">Spend Lens</span>}
+            {!narrow && <span className="font-heading text-base font-extrabold tracking-tight">Spend Lens</span>}
+            {!narrow && <Blossom className="size-4 origin-bottom" petal="fill-petal-pink" />}
           </Link>
-          <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
+          <nav aria-label="Main" className="flex flex-1 flex-col gap-1 overflow-y-auto">
             {TOP.map((i) => link(i, narrow))}
             <button
               type="button"
               aria-expanded={setupOpen}
               title={narrow ? "Setup" : undefined}
               onClick={() => setSetupOpen(!setupOpen)}
-              className="mt-3 flex h-8 items-center gap-2 rounded-md px-2 text-xs font-medium text-subtle-foreground hover:text-foreground"
+              className={cn("mt-4 flex h-8 items-center gap-2.5 rounded-full px-3 text-xs font-bold tracking-wider text-subtle-foreground uppercase hover:text-foreground", narrow && "justify-center px-0")}
             >
               <Wrench className="size-4 shrink-0" aria-hidden="true" />
               {!narrow && <span className="flex-1 text-left">Setup</span>}
@@ -139,25 +149,28 @@ export default function Shell({ children }: { children: ReactNode }) {
               {narrow && <span className="sr-only">Setup</span>}
             </button>
             {setupOpen && SETUP.map((i) => link(i, narrow, true))}
-            <div className="mt-auto pt-3">{link(SETTINGS, narrow)}</div>
+            <div className="mt-auto grid gap-2 pt-4">
+              {!narrow && <Garden className="w-full px-1" />}
+              <div className="border-t pt-2">{link(SETTINGS, narrow)}</div>
+            </div>
           </nav>
     </>
   );
 
   return (
     <Ctx.Provider value={{ meta, reloadMeta, openDrill: setDrill, openTxn: setTxnId, version, bump, setCrumb }}>
-      <div className={cn("min-h-screen bg-header", collapsed ? "md:pl-14" : "md:pl-56")}>
+      <div className={cn("min-h-screen bg-background", collapsed ? "md:pl-16" : "md:pl-60")}>
         <aside
           className={cn(
-            "fixed inset-y-0 left-0 z-40 hidden flex-col gap-1 bg-header p-2 md:flex",
-            collapsed ? "w-14" : "w-56",
+            "fixed inset-y-0 left-0 z-40 hidden flex-col gap-1 border-r bg-header p-3 md:flex",
+            collapsed ? "w-16" : "w-60",
           )}
         >
           {navBody(collapsed)}
           <Button
             variant="ghost"
             size="sm"
-            className="justify-start gap-2 px-2 text-muted-foreground"
+            className={cn("gap-2 text-muted-foreground", collapsed ? "justify-center px-0" : "justify-start px-3")}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             onClick={() => setCollapsed(!collapsed)}
@@ -167,18 +180,18 @@ export default function Shell({ children }: { children: ReactNode }) {
           </Button>
         </aside>
         <Sheet open={opened} onOpenChange={setOpened}>
-          <SheetContent side="left" showCloseButton={false} className="w-64 gap-1 bg-header p-2 md:hidden">
+          <SheetContent side="left" showCloseButton={false} className="w-64 gap-1 bg-header p-3 md:hidden">
             <SheetTitle className="sr-only">Navigation</SheetTitle>
             {navBody(false)}
           </SheetContent>
         </Sheet>
         <div className="flex min-h-screen flex-col">
-          <header className="sticky top-0 z-30 flex h-10 items-center gap-2 bg-header pl-4 pr-4 md:pl-2">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background px-4 md:px-8">
             <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Toggle navigation" onClick={() => setOpened(!opened)}>
               <Menu />
             </Button>
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
-              {SETUP.includes(current!) && <span className="text-subtle-foreground">Setup ›</span>}
+              {SETUP.includes(current!) && <span className="text-subtle-foreground">Setup <span aria-hidden="true">›</span></span>}
               {current?.href === "/trips" && crumb ? (
                 <>
                   <Link href="/trips" className="text-muted-foreground hover:text-foreground">Trips</Link>
@@ -186,18 +199,18 @@ export default function Shell({ children }: { children: ReactNode }) {
                   <span className="truncate font-medium" aria-current="page">{crumb}</span>
                 </>
               ) : (
-                <span className="font-medium">{current?.label}</span>
+                <span className="font-semibold">{current?.label}</span>
               )}
             </nav>
             <div className="ml-auto flex items-center gap-2">
               {meta?.ask_configured && (
                 <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
-                  <MessageSquare /> Ask
+                  <Sparkles className="text-primary" /> Ask
                 </Button>
               )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Account"><CircleUser /></Button>
+                  <Button variant="outline" size="icon-sm" aria-label="Account"><CircleUser /></Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={signOut}>Sign out</DropdownMenuItem>
@@ -205,23 +218,27 @@ export default function Shell({ children }: { children: ReactNode }) {
               </DropdownMenu>
             </div>
           </header>
-          <main className="mb-2 mr-2 min-w-0 flex-1 overflow-hidden rounded-lg bg-background max-md:ml-2">
+          <main className="min-w-0 flex-1">
             {broken.length > 0 && path !== "/accounts" && (
-              <Alert variant="destructive" role="alert" className="rounded-none border-x-0 border-t-0">
-                <AlertTitle>A bank connection needs attention</AlertTitle>
-                <AlertDescription>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <p>{broken.join(", ")} needs a new sign-in. New transactions are not syncing.</p>
-                    <Button asChild size="xs" variant="destructive"><Link href="/accounts">Open Accounts</Link></Button>
-                  </div>
-                </AlertDescription>
-              </Alert>
+              <div className="mx-auto w-full max-w-7xl px-4 pt-6 md:px-8">
+                <Alert variant="destructive" role="alert">
+                  <CircleAlert />
+                  <AlertTitle>A bank connection needs attention</AlertTitle>
+                  <AlertDescription>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p>{broken.join(", ")} needs a new sign-in. New transactions are not syncing.</p>
+                      <Button asChild size="xs"><Link href="/accounts">Open Accounts</Link></Button>
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              </div>
             )}
             {empty ? (
-              <div className="mx-auto max-w-screen-xl px-4 py-6">
-                <div className="rounded-lg bg-card p-8 text-center">
-                  <h2 className="mb-2 text-base font-semibold">No data yet</h2>
-                  <p className="mb-4 text-muted-foreground">Connect a bank or import a CSV file on the Accounts page.</p>
+              <div className="mx-auto w-full max-w-7xl px-4 py-6 md:px-8">
+                <div className={cn(CARD, "grid justify-items-center gap-2 p-10 text-center")}>
+                  <Garland />
+                  <h2 className="text-lg font-bold">No data yet</h2>
+                  <p className="mb-2 text-muted-foreground">Connect a bank or import a CSV file on the Accounts page.</p>
                   <Button asChild><Link href="/accounts">Go to Accounts</Link></Button>
                 </div>
               </div>
