@@ -1,44 +1,90 @@
-import { Check, Circle } from "lucide-react";
-import Link from "next/link";
+import { Check, CircleCheck, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import { Pick } from "@/components/pick";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { api, runQuery, type Txn } from "../api";
 import { Chart } from "../Chart";
 import type { Preset } from "../format";
 import { iso, money, pct, PRESETS, presetRange } from "../format";
 import { LoadState, NUM, Section, Toolbar, TransactionTable, useApp, useAsync } from "../shared";
-
-interface Checklist {
-  hidden: boolean;
-  steps: { key: string; label: string; href: string; done: boolean }[];
-}
+import { STEPS } from "../tour";
 
 function SetupChecklist({ empty }: { empty: boolean }) {
+  const { tour } = useApp();
   const [hidden, setHidden] = useState(false);
-  const { data } = useAsync(() => api<Checklist>("/checklist"), []);
+  const data = tour.checklist;
   if (!data || hidden || (data.hidden && !empty)) return null;
+  const count = STEPS.filter((s) => data.done[s.key]).length;
+  const all = count === STEPS.length;
   const hide = async () => {
-    await api("/checklist/hide", {});
+    await api("/checklist/mark", { key: "hidden" });
     setHidden(true);
   };
+  const actions = (
+    <>
+      <Button size="sm" variant={all ? "outline" : "default"} onClick={() => tour.start(0)}><RotateCcw />Restart walkthrough</Button>
+      {!empty && <Button size="sm" variant="ghost" onClick={hide}>Hide</Button>}
+    </>
+  );
+  if (all) {
+    return (
+      <section aria-labelledby="setup-checklist" className="flex flex-wrap items-center gap-3 rounded-md bg-card p-4 text-card-foreground">
+        <CircleCheck className="size-5 text-success" aria-hidden="true" />
+        <h2 id="setup-checklist" className="flex-1 text-sm font-semibold">Setup done</h2>
+        {actions}
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="setup-checklist" className="rounded-md bg-card p-4 text-card-foreground">
-      <div className="mb-3 flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 id="setup-checklist" className="flex-1 text-base font-semibold">Set up Spend Lens</h2>
-        {!empty && <Button size="sm" variant="ghost" onClick={hide}>Hide checklist</Button>}
+        {actions}
       </div>
-      <ul className="grid gap-1">
-        {data.steps.map((s) => (
-          <li key={s.key} data-done={s.done} className="flex h-8 items-center gap-2">
-            {s.done ? <Check className="size-4 text-success" aria-hidden="true" /> : <Circle className="size-4 text-subtle-foreground" aria-hidden="true" />}
-            <Link href={s.href} className={s.done ? "text-muted-foreground line-through" : "hover:underline"}>{s.label}</Link>
-            <span className="sr-only">{s.done ? "(done)" : "(not done)"}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-3 flex items-center gap-3">
+        <div
+          role="progressbar"
+          aria-label="Setup progress"
+          aria-valuemin={0}
+          aria-valuemax={STEPS.length}
+          aria-valuenow={count}
+          className="h-1.5 max-w-md flex-1 overflow-hidden rounded-full bg-muted"
+        >
+          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(count / STEPS.length) * 100}%` }} />
+        </div>
+        <span className="text-xs text-muted-foreground tabular-nums">{count} of {STEPS.length} done</span>
+      </div>
+      <ol className="mt-3 grid divide-y divide-border">
+        {STEPS.map((s, i) => {
+          const done = data.done[s.key];
+          return (
+            <li key={s.key} data-done={done} className="flex min-h-12 items-center gap-3 py-2">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums",
+                  done ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {done ? <Check className="size-3.5" /> : i + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className={cn("text-sm font-medium", done && "text-muted-foreground")}>{s.title}</p>
+                <p className="text-xs text-subtle-foreground">{s.hint}</p>
+              </div>
+              <span className="sr-only">{done ? "(done)" : "(not done)"}</span>
+              {done ? (
+                <span className="text-xs text-success">Done</span>
+              ) : (
+                <Button size="xs" variant="outline" aria-label={`Show me: ${s.title}`} onClick={() => tour.start(i)}>Show me</Button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }

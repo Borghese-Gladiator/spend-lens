@@ -23,6 +23,8 @@ async function signIn(page: Page) {
   await page.getByRole("textbox", { name: "Password" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/");
+  await page.request.post("/api/checklist/mark", { data: { key: "offered" } });
+  await page.reload();
 }
 
 async function openNav(page: Page) {
