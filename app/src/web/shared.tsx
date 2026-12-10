@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Circle, Maximize2, Minimize2, MoreHorizontal, StickyNote } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, CheckCircle2, Circle, Clock, Maximize2, Minimize2, MoreHorizontal, StickyNote } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { DateRange, Pick, Segmented } from "@/components/pick";
 import { Alert } from "@/components/ui/alert";
@@ -148,17 +148,30 @@ export function Amount({ v }: { v: number }) {
 }
 
 type ColId = "date" | "merchant" | "amount" | "category" | "account" | "tags";
-const COLS: Record<ColId, { label: string; sort?: string; right?: boolean; width?: string }> = {
-  date: { label: "Date", sort: "date", width: "w-24" },
+const COLS: Record<ColId, { label: string; sort?: string; right?: boolean; width?: number }> = {
+  date: { label: "Date", sort: "date", width: 96 },
   merchant: { label: "Merchant", sort: "merchant" },
-  amount: { label: "Price", sort: "amount", right: true, width: "w-28" },
-  category: { label: "Category", sort: "category", width: "w-36" },
-  account: { label: "Account", sort: "account", width: "w-36" },
-  tags: { label: "Tags", width: "w-40" },
+  amount: { label: "Price", sort: "amount", right: true, width: 112 },
+  category: { label: "Category", sort: "category", width: 144 },
+  account: { label: "Account", sort: "account", width: 160 },
+  tags: { label: "Tags", width: 112 },
 };
-const LABEL = "max-w-full truncate px-2 font-medium";
+const LABEL = "block max-w-full truncate px-2 font-medium";
+const FLAG = "size-3.5 shrink-0 text-muted-foreground";
 const DEFAULT_ORDER = Object.keys(COLS) as ColId[];
 const ORDER_KEY = "txn-columns";
+const WIDTH_KEY = "txn-col-widths";
+const MIN_COL = 64;
+const MIN_MERCHANT = 224;
+type Widths = Partial<Record<ColId, number>>;
+
+function loadWidths(): Widths {
+  try {
+    return JSON.parse(localStorage.getItem(WIDTH_KEY) ?? "{}") as Widths;
+  } catch {
+    return {};
+  }
+}
 
 function loadOrder(): ColId[] {
   try {
@@ -201,6 +214,56 @@ export function TransactionTable({
       /* storage unavailable */
     }
   };
+  const [widths, setWidths] = useState<Widths>(loadWidths);
+  const drag = useRef<{ c: ColId; x: number; w: number } | null>(null);
+  const width = (c: ColId) => widths[c] ?? COLS[c].width;
+  const saveWidths = (next: Widths) => {
+    setWidths(next);
+    try {
+      localStorage.setItem(WIDTH_KEY, JSON.stringify(next));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const setWidth = (c: ColId, w: number) => ({ ...widths, [c]: Math.max(MIN_COL, Math.round(w)) });
+  const headWidth = (e: React.SyntheticEvent<HTMLElement>) => e.currentTarget.parentElement!.getBoundingClientRect().width;
+  const resizer = (c: ColId) => (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize ${COLS[c].label}`}
+      aria-valuenow={width(c)}
+      tabIndex={0}
+      className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize touch-none hover:bg-border focus-visible:bg-ring focus-visible:outline-none"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { c, x: e.clientX, w: headWidth(e) };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (d) setWidths(setWidth(d.c, d.w + e.clientX - d.x));
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        drag.current = null;
+        if (d && e.clientX !== d.x) saveWidths(setWidth(d.c, d.w + e.clientX - d.x));
+      }}
+      onLostPointerCapture={() => (drag.current = null)}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        saveWidths(setWidth(c, headWidth(e) + (e.key === "ArrowRight" ? 16 : -16)));
+      }}
+      onDoubleClick={() => {
+        const next = { ...widths };
+        delete next[c];
+        saveWidths(next);
+      }}
+    />
+  );
+  const minWidth = (onToggle ? 40 : 0) + 40 + (extra ? 96 : 0) + MIN_MERCHANT + order.reduce((s, c) => s + (width(c) ?? 0), 0);
   const allOn = items.length > 0 && items.every((t) => selected?.has(t.id));
 
   const cell = (t: Txn, c: ColId) => {
@@ -221,8 +284,8 @@ export function TransactionTable({
                   <TooltipContent>{t.notes}</TooltipContent>
                 </Tooltip>
               )}
-              {t.is_pending && <Badge variant="outline" className={LABEL}>pending</Badge>}
-              {t.txn_type === "transfer" && <Badge variant="outline" className={LABEL}>transfer</Badge>}
+              {t.is_pending && <span role="img" aria-label="Pending" title="Pending"><Clock className={FLAG} /></span>}
+              {t.txn_type === "transfer" && <span role="img" aria-label="Transfer" title="Transfer"><ArrowLeftRight className={FLAG} /></span>}
             </div>
           </TableCell>
         );
@@ -233,7 +296,7 @@ export function TransactionTable({
         return (
           <TableCell key={c}>
             <div className="flex gap-1 overflow-hidden" title={t.tags.join(", ") || undefined}>
-              {t.tags.map((g) => <Badge key={g} variant="outline" className={LABEL}>{g}</Badge>)}
+              {t.tags.map((g) => <Badge key={g} variant="outline" className={cn(LABEL, "shrink")}>{g}</Badge>)}
             </div>
           </TableCell>
         );
@@ -241,10 +304,10 @@ export function TransactionTable({
   };
 
   return (
-    <Table className="min-w-4xl table-fixed">
+    <Table className="table-fixed" style={{ minWidth }}>
       <colgroup>
         {onToggle && <col className="w-10" />}
-        {order.map((c) => <col key={c} className={COLS[c].width} />)}
+        {order.map((c) => <col key={c} style={{ width: width(c) }} />)}
         <col className="w-10" />
         {extra && <col className="w-24" />}
       </colgroup>
@@ -262,12 +325,12 @@ export function TransactionTable({
               <TableHead
                 key={c}
                 draggable
-                onDragStart={() => setDragging(c)}
+                onDragStart={(e) => (drag.current ? e.preventDefault() : setDragging(c))}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => move(c)}
                 onDragEnd={() => setDragging(null)}
                 aria-sort={active ? (sort.desc ? "descending" : "ascending") : undefined}
-                className={cn("h-11 cursor-grab text-base select-none", col.sort && onSort && "p-0", col.right && "text-right", dragging === c && "opacity-40")}
+                className={cn("relative h-11 cursor-grab text-base select-none", col.sort && onSort && "p-0", col.right && "text-right", dragging === c && "opacity-40")}
               >
                 {col.sort && onSort ? (
                   <button type="button" className={cn("inline-flex size-full items-center gap-1 px-2 uppercase hover:text-foreground", col.right && "justify-end", active && "text-foreground")} onClick={() => onSort(col.sort!)}>
@@ -277,6 +340,7 @@ export function TransactionTable({
                 ) : (
                   col.label
                 )}
+                {col.width && resizer(c)}
               </TableHead>
             );
           })}
