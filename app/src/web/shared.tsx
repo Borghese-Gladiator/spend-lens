@@ -273,7 +273,12 @@ export function TransactionTable({
         return (
           <TableCell key={c} className="font-medium">
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate" title={t.merchant}>{t.merchant}</span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="truncate">{t.merchant}</span>
+                </TooltipTrigger>
+                <TooltipContent>{t.merchant}</TooltipContent>
+              </Tooltip>
               {t.notes && (
                 <Tooltip>
                   <TooltipTrigger asChild>
