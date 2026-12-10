@@ -489,11 +489,13 @@ function CsvImport({ onDone }: { onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [sign, setSign] = useState("negative_is_expense");
+  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ added: number; skipped_duplicates: number; errors: string[]; accounts_created: string[] } | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) return;
+    setBusy(true);
     try {
       const r = await api<typeof result & object>("/import/csv", {
         csv_text: await file.text(),
@@ -505,6 +507,8 @@ function CsvImport({ onDone }: { onDone: () => void }) {
       onDone();
     } catch (ex) {
       toast.error("Import failed", { description: (ex as Error).message });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -534,7 +538,7 @@ function CsvImport({ onDone }: { onDone: () => void }) {
           value={sign}
           onChange={(v) => v && setSign(v)}
         />
-        <Button type="submit" disabled={!file}>Import</Button>
+        <Button type="submit" disabled={!file || busy}>{busy ? "Importing…" : "Import"}</Button>
       </form>
       {result && result.errors.length > 0 && (
         <details>

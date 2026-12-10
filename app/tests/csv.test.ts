@@ -41,6 +41,12 @@ it("imports the Lunch Money export and skips it the second time", async () => {
   expect(await scalar(db, "SELECT COUNT(*) FROM sync_runs WHERE source = 'csv'")).toBe(2);
 });
 
+it("runs two imports of the same file at the same time, one after the other", async () => {
+  const [a, b] = await Promise.all([run(LUNCH_MONEY), run(LUNCH_MONEY)]);
+  expect([a.added + b.added, a.skipped_duplicates + b.skipped_duplicates]).toEqual([4, 4]);
+  expect(await scalar(db, "SELECT COUNT(*) FROM accounts")).toBe(1);
+});
+
 it("reads bank debit and credit columns", async () => {
   const account = await scalar<number>(db, "INSERT INTO accounts (name) VALUES ('Visa') RETURNING id");
   const result = await run(BANK, { account_id: account });

@@ -12,6 +12,8 @@ import { BadRequest } from "./analytics";
 import { categoryIdFor, scalar, type Db } from "./db";
 import { applyRules } from "./rules";
 
+const IMPORT_LOCK = 4712;
+
 const ALIASES: Record<string, string[]> = {
   id: ["id", "transaction id"],
   date: ["date", "transaction date", "posted date", "posting date", "booking date", "datetime", "trans date", "post date"],
@@ -157,6 +159,7 @@ export async function importCsv(db: Db, req: CsvImportRequest) {
   const newIds: number[] = [];
 
   await db.tx(async (t) => {
+    await t.query("SELECT pg_advisory_xact_lock(?)", [IMPORT_LOCK]);
     for (const [index, cells] of body.entries()) {
       const get = (field: string) => (field in m ? (cells[m[field]] ?? "").trim() : "");
       if (!get("amount") && !get("debit") && !get("credit")) continue;
