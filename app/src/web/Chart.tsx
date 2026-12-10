@@ -19,6 +19,7 @@ function theme() {
     grid: v("--border"),
     axis: v("--input"),
     other: v("--chart-8"),
+    savings: v("--chart-savings"),
     font: getComputedStyle(document.body).fontFamily,
   };
 }
@@ -69,7 +70,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
     if (resolved === "pie") {
       option = {
         ...base,
-        color: t.series,
+        color: [t.series[0], t.series[3], t.savings],
         tooltip: { ...tooltip, trigger: "item" },
         legend: { bottom: 0, icon: "roundRect", itemWidth: 10, itemHeight: 10, textStyle: { color: t.ink2 } },
         series: [

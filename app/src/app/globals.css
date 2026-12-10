@@ -47,6 +47,7 @@
   --chart-8: #b8a2b2;
   --chart-bar: #e0558c;
   --chart-hover: #a3154f;
+  --chart-savings: #b07d12;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -88,6 +89,7 @@
     --chart-8: #8c7486;
     --chart-bar: #e0558c;
     --chart-hover: #f7a8cb;
+    --chart-savings: #c8922e;
   }
 }
 
