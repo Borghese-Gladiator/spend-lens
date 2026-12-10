@@ -34,5 +34,6 @@ it("marks the walkthrough as offered, the Analysis step as done and the checklis
   for (const key of ["offered", "analysis", "hidden"]) await call("POST", "checklist/mark", { key });
   const r = await get();
   expect([r.offered, r.hidden, r.done.analysis]).toEqual([true, true, true]);
+  expect((await (await call("GET", "meta")).json()).checklist).toEqual(r);
   expect((await call("POST", "checklist/mark", { key: "connect" })).status).toBe(422);
 });

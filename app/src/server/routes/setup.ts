@@ -37,6 +37,26 @@ const CategoryIn = z.object({
 const DeleteAllIn = z.object({ confirm: z.literal("delete") });
 
 const ChecklistMarkIn = z.object({ key: z.enum(["hidden", "analysis", "offered"]) });
+const CHECKLIST = `
+  SELECT EXISTS (SELECT 1 FROM transactions) AS connect,
+         EXISTS (SELECT 1 FROM reportable) AND NOT EXISTS (SELECT 1 FROM reportable WHERE category_id IS NULL) AS categories,
+         (SELECT COUNT(*) FROM transactions WHERE reviewed) >= 10 AS review,
+         EXISTS (SELECT 1 FROM app_settings WHERE key = 'checklist_analysis') AS analysis,
+         EXISTS (SELECT 1 FROM rules) AS rule,
+         EXISTS (SELECT 1 FROM trips) AS trip,
+         EXISTS (SELECT 1 FROM app_settings WHERE key = 'checklist_hidden') AS hidden,
+         EXISTS (SELECT 1 FROM app_settings WHERE key = 'checklist_offered') AS offered`;
+const checklistOf = ({ hidden, offered, ...done }: Record<string, boolean>) => ({ hidden, offered, done });
+const META = `
+  SELECT
+    (SELECT COALESCE(json_agg(c ORDER BY c.group_name NULLS LAST, c.name), '[]') FROM categories c) AS categories,
+    (SELECT COALESCE(json_agg(x ORDER BY x.name), '[]') FROM (
+       SELECT a.*, (SELECT COUNT(*) FROM reportable t WHERE t.account_id = a.id) AS txn_count FROM accounts a) x) AS accounts,
+    (SELECT COALESCE(json_agg(x.t ORDER BY x.t), '[]') FROM (SELECT DISTINCT unnest(tags) AS t FROM transactions) x) AS tags,
+    (SELECT COALESCE(json_agg(x.g ORDER BY x.g), '[]') FROM (SELECT DISTINCT category_group AS g FROM reportable) x) AS groups,
+    (SELECT json_build_object('start', MIN(date), 'end', MAX(date)) FROM transactions) AS date_bounds,
+    (SELECT COALESCE(json_agg(x ORDER BY x.id), '[]') FROM (SELECT id, institution, status FROM plaid_items) x) AS plaid_items,
+    (SELECT row_to_json(x) FROM (${CHECKLIST}) x) AS checklist`;
 
 const TagName = z.string().trim().min(1).max(100);
 const TagRenameIn = z.object({ from: TagName, to: TagName });
@@ -70,27 +90,15 @@ export const setupRoutes: Route[] = [
   route({
     method: "GET", path: "meta", tag: "setup", summary: "Get the categories, accounts, tags and settings that each page needs",
     handler: async ({ db, settings }) => {
-      const [categories, accounts, tags, groups, bounds] = await Promise.all([
-        db.query("SELECT * FROM categories ORDER BY group_name NULLS LAST, name"),
-        db.query(
-          `SELECT a.*, (SELECT COUNT(*) FROM reportable t WHERE t.account_id = a.id) AS txn_count
-           FROM accounts a ORDER BY a.name`,
-        ),
-        db.query<{ t: string }>("SELECT DISTINCT unnest(tags) AS t FROM transactions ORDER BY t"),
-        db.query<{ g: string }>("SELECT DISTINCT category_group AS g FROM reportable ORDER BY g"),
-        one(db, "SELECT MIN(date) AS start, MAX(date) AS end FROM transactions"),
-      ]);
+      const { checklist, ...data } = (await one<{ checklist: Record<string, boolean> }>(db, META))!;
       return {
         plaid_configured: Boolean(settings.plaidClientId),
         plaid_live: settings.plaidClientId !== "mock",
         plaid_env: settings.plaidEnv,
         ask_configured: Boolean(settings.anthropicApiKey),
         ask_live: hasLiveAsk(settings),
-        categories,
-        accounts,
-        tags: tags.map((r) => r.t),
-        groups: groups.map((r) => r.g),
-        date_bounds: bounds,
+        ...data,
+        checklist: checklistOf(checklist),
       };
     },
   }),
@@ -171,21 +179,7 @@ export const setupRoutes: Route[] = [
   }),
   route({
     method: "GET", path: "checklist", tag: "setup", summary: "Get the first-run checklist",
-    handler: async ({ db }) => {
-      const r = (await one<Record<string, boolean>>(
-        db,
-        `SELECT EXISTS (SELECT 1 FROM transactions) AS connect,
-                EXISTS (SELECT 1 FROM reportable) AND NOT EXISTS (SELECT 1 FROM reportable WHERE category_id IS NULL) AS categories,
-                (SELECT COUNT(*) FROM transactions WHERE reviewed) >= 10 AS review,
-                EXISTS (SELECT 1 FROM app_settings WHERE key = 'checklist_analysis') AS analysis,
-                EXISTS (SELECT 1 FROM rules) AS rule,
-                EXISTS (SELECT 1 FROM trips) AS trip,
-                EXISTS (SELECT 1 FROM app_settings WHERE key = 'checklist_hidden') AS hidden,
-                EXISTS (SELECT 1 FROM app_settings WHERE key = 'checklist_offered') AS offered`,
-      ))!;
-      const { hidden, offered, ...done } = r;
-      return { hidden, offered, done };
-    },
+    handler: async ({ db }) => checklistOf((await one<Record<string, boolean>>(db, CHECKLIST))!),
   }),
   route({
     method: "POST", path: "checklist/mark", tag: "setup", summary: "Mark a first-run checklist flag as done",

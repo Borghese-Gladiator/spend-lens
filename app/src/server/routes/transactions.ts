@@ -69,36 +69,31 @@ export const transactionRoutes: Route[] = [
     handler: async ({ db }, { body: b }) => {
       const [where, params] = txnWhere(b);
       const dir = b.desc ? "DESC" : "ASC";
-      let page = where;
-      const pageParams = [...params];
-      if (b.cursor) {
-        page = `(${where}) AND (${b.sort}, id) ${b.desc ? "<" : ">"} (?, ?)`;
-        pageParams.push(...decodeCursor(b.cursor));
-      }
+      const order = `${b.sort} ${dir}, id ${dir}`;
+      const after = b.cursor ? `(${b.sort}, id) ${b.desc ? "<" : ">"} (?, ?)` : "TRUE";
+      const cursorParams = b.cursor ? decodeCursor(b.cursor) : [];
       const [baseWhere, baseParams] = whereClause(b.filters, null);
-      const [rows, total, counts] = await Promise.all([
-        db.query<Record<string, unknown>>(
-          `SELECT * FROM reportable WHERE ${page} ORDER BY ${b.sort} ${dir}, id ${dir} LIMIT ${b.limit + 1}`,
-          pageParams,
-        ),
-        one<{ n: number; s: number | null }>(db, `SELECT COUNT(*) AS n, SUM(amount) AS s FROM reportable WHERE ${where}`, params),
-        one<{ uncategorized: number; unreviewed: number; pending: number }>(
-          db,
-          `SELECT COUNT(*) FILTER (WHERE category_id IS NULL) AS uncategorized,
-                  COUNT(*) FILTER (WHERE NOT reviewed) AS unreviewed,
-                  COUNT(*) FILTER (WHERE is_pending) AS pending
-           FROM reportable WHERE ${baseWhere}`,
-          baseParams,
-        ),
-      ]);
-      const items = rows.slice(0, b.limit);
-      const next_cursor = rows.length > b.limit ? encodeCursor(items[items.length - 1], b.sort) : null;
+      const r = (await one<{ page: Record<string, unknown>[]; n: number; s: number | null; uncategorized: number; unreviewed: number; pending: number }>(
+        db,
+        `WITH hit AS (SELECT * FROM reportable WHERE ${where})
+         SELECT (SELECT COALESCE(json_agg(p ORDER BY ${order}), '[]')
+                   FROM (SELECT * FROM hit WHERE ${after} ORDER BY ${order} LIMIT ${b.limit + 1}) p) AS page,
+                (SELECT COUNT(*) FROM hit) AS n,
+                (SELECT SUM(amount) FROM hit) AS s,
+                COUNT(*) FILTER (WHERE category_id IS NULL) AS uncategorized,
+                COUNT(*) FILTER (WHERE NOT reviewed) AS unreviewed,
+                COUNT(*) FILTER (WHERE is_pending) AS pending
+         FROM reportable WHERE ${baseWhere}`,
+        [...params, ...cursorParams, ...baseParams],
+      ))!;
+      const items = r.page.slice(0, b.limit);
+      const next_cursor = r.page.length > b.limit ? encodeCursor(items[items.length - 1], b.sort) : null;
       return {
         items,
         next_cursor,
-        total: total!.n,
-        sum: total!.s ?? 0,
-        counts: { uncategorized: Number(counts!.uncategorized), unreviewed: Number(counts!.unreviewed), pending: Number(counts!.pending) },
+        total: Number(r.n),
+        sum: r.s == null ? 0 : Number(r.s),
+        counts: { uncategorized: Number(r.uncategorized), unreviewed: Number(r.unreviewed), pending: Number(r.pending) },
       };
     },
   }),

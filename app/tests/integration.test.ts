@@ -111,6 +111,7 @@ describe("Plaid lifecycle", () => {
     expect((await sync(item)).status).toBe(502);
     const items = (await api("GET", "plaid/items")).data;
     expect(items[0].status).toBe("reconnect");
+    expect((await api("GET", "meta")).data.plaid_items[0].status).toBe("reconnect");
 
     const cron = await syncAll(ctx);
     expect(JSON.stringify(cron)).not.toContain("error");

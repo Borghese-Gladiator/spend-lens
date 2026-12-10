@@ -1,3 +1,5 @@
+import type { Checklist } from "./tour";
+
 export type Measure = "spending" | "income" | "net";
 export type Metric = "total" | "count" | "avg" | "median" | "pct_of_total" | "cumulative";
 export type Dimension =
@@ -153,6 +155,8 @@ export interface Meta {
   tags: string[];
   groups: string[];
   date_bounds: { start: string | null; end: string | null };
+  plaid_items: { id: number; institution: string | null; status: string }[];
+  checklist: Checklist;
 }
 
 export interface Drill {

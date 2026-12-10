@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { AskDrawer } from "./AskDrawer";
 import { Blossom, Garden, Garland } from "./Flora";
-import { api, type Drill } from "./api";
+import type { Drill } from "./api";
 import { CARD, Ctx, DrilldownDrawer, useMeta } from "./shared";
 import { useTour } from "./tour";
 import { TxnDetail } from "./TxnDetail";
@@ -73,8 +73,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [setupOpen, setSetupOpen] = useStored("sidebar-setup-open", true);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const closeDrill = useCallback(() => setDrill(null), []);
-  const [broken, setBroken] = useState<string[]>([]);
-  const [tour, tourUi] = useTour(version);
+  const broken = (meta?.plaid_items ?? []).filter((r) => r.status !== "ok").map((r) => r.institution ?? "Bank");
+  const [tour, tourUi] = useTour(meta?.checklist ?? null, reloadMeta);
 
   useEffect(() => {
     setDrill(null);
@@ -84,11 +84,6 @@ export default function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     reloadMeta();
   }, [version, path, reloadMeta]);
-  useEffect(() => {
-    api<{ institution: string | null; status: string }[]>("/plaid/items")
-      .then((rows) => setBroken(rows.filter((r) => r.status !== "ok").map((r) => r.institution ?? "Bank")))
-      .catch(() => setBroken([]));
-  }, [version, path]);
 
   const isActive = (href: string) => path === href || (href !== "/" && path.startsWith(`${href}/`));
   const current = ALL.find((i) => isActive(i.href));
