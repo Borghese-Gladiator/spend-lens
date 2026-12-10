@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 
 import type { Settings } from "./config";
@@ -195,6 +196,7 @@ WHERE NOT EXISTS (SELECT 1 FROM transactions ch WHERE ch.parent_id = t.id);
 `;
 
 const SCHEMA_LOCK = 4711;
+const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).digest("hex");
 
 /** Rewrite `?` placeholders to `$1, $2, ...`. No SQL text in this app has a literal `?`. */
 export function numbered(sql: string): string {
@@ -238,16 +240,27 @@ async function postgresDb(directUrl: string, pooledUrl: string): Promise<Db> {
   pgLib.types.setTypeParser(1082, (v: string) => v);
   pgLib.types.setTypeParser(1700, (v: string) => Number(v));
   pgLib.types.setTypeParser(20, (v: string) => Number(v));
-  const client = new pgLib.Client({ connectionString: directUrl });
-  await client.connect();
-  try {
-    await client.query("SELECT pg_advisory_lock($1)", [SCHEMA_LOCK]);
-    await client.query(SCHEMA);
-    await client.query("SELECT pg_advisory_unlock($1)", [SCHEMA_LOCK]);
-  } finally {
-    await client.end();
-  }
   const pool = new pgLib.Pool({ connectionString: pooledUrl || directUrl, max: 3 });
+  const current = await pool.query("SELECT value FROM app_settings WHERE key = 'schema_version'").then(
+    (r) => r.rows[0]?.value,
+    () => null,
+  );
+  if (current !== SCHEMA_VERSION) {
+    const client = new pgLib.Client({ connectionString: directUrl });
+    await client.connect();
+    try {
+      await client.query("SELECT pg_advisory_lock($1)", [SCHEMA_LOCK]);
+      await client.query(SCHEMA);
+      await client.query(
+        `INSERT INTO app_settings (key, value) VALUES ('schema_version', to_jsonb($1::text))
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [SCHEMA_VERSION],
+      );
+      await client.query("SELECT pg_advisory_unlock($1)", [SCHEMA_LOCK]);
+    } finally {
+      await client.end();
+    }
+  }
   type Queryable = { query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }> };
   const run = async <T>(c: Queryable, sql: string, params: unknown[] = []) =>
     (await c.query(numbered(sql), params)).rows as T[];

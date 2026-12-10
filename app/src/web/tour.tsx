@@ -76,14 +76,12 @@ function readStep() {
   return v === null ? null : Number(v);
 }
 
-export function useTour(version: number): [TourApi, ReactNode] {
+export function useTour(initial: Checklist | null, reload: () => void): [TourApi, ReactNode] {
   const path = usePathname();
   const router = useRouter();
-  const [checklist, setChecklist] = useState<Checklist | null>(null);
+  const [checklist, setChecklist] = useState<Checklist | null>(initial);
   const [step, setStepState] = useState<number | null>(readStep);
-  const [tick, setTick] = useState(0);
 
-  const reload = useCallback(() => setTick((t) => t + 1), []);
   const setStep = useCallback((i: number | null) => {
     if (i === null) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, String(i));
@@ -97,9 +95,7 @@ export function useTour(version: number): [TourApi, ReactNode] {
     toast.success("Walkthrough done", { description: "Restart it at any time from Overview." });
   }, [step, setStep]);
 
-  useEffect(() => {
-    api<Checklist>("/checklist").then(setChecklist).catch(() => {});
-  }, [version, path, tick]);
+  useEffect(() => setChecklist(initial), [initial]);
 
   useEffect(() => {
     if (step !== null && path !== STEPS[step].href) router.push(STEPS[step].href);

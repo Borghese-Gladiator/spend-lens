@@ -100,8 +100,11 @@ export const DEFAULT_RULES: [texts: string[], merchant: string, category: string
 ];
 
 export async function seedDefaultRules(db: Db): Promise<void> {
+  const seeded = new Set(
+    (await db.query<{ key: string }>("SELECT key FROM app_settings WHERE starts_with(key, 'default_rule:')")).map((r) => r.key),
+  );
   for (const [texts, merchant, category, group] of DEFAULT_RULES)
-    for (const text of texts) {
+    for (const text of texts.filter((x) => !seeded.has(`default_rule:${x}`))) {
       const ruleId = await db.tx(async (t) => {
         const fresh = await t.query(
           "INSERT INTO app_settings (key, value) VALUES (?, 'true') ON CONFLICT DO NOTHING RETURNING key",

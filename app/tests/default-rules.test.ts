@@ -26,6 +26,14 @@ it.each([
   ).toEqual({ merchant, name: category });
 });
 
+it("sends one query when all default rules are already seeded", async () => {
+  const db = await memoryDb();
+  await seedDefaultRules(db);
+  let queries = 0;
+  await seedDefaultRules({ ...db, query: (sql, params) => (queries++, db.query(sql, params)), tx: (fn) => (queries++, db.tx(fn)) });
+  expect(queries).toBe(1);
+});
+
 it("does not add a deleted default rule again", async () => {
   const db = await memoryDb();
   await seedDefaultRules(db);

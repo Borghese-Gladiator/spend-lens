@@ -89,7 +89,7 @@ it.each(["date", "amount", "merchant"])("pages by cursor with sort %s and no rep
   const seen: number[] = [];
   let cursor: string | null = null;
   for (let n = 0; n < 5; n++) {
-    const r = await post("transactions/search", { sort, limit: 10, cursor });
+    const r = await post("transactions/search", { sort, limit: 10, cursor, filters: { search: "p" } });
     seen.push(...r.items.map((t: { id: number }) => t.id));
     cursor = r.next_cursor;
     if (!cursor) break;
@@ -97,6 +97,24 @@ it.each(["date", "amount", "merchant"])("pages by cursor with sort %s and no rep
   expect(cursor).toBeNull();
   expect(new Set(seen).size).toBe(25);
   expect(seen).toHaveLength(25);
+});
+
+it.each([
+  ["GET", "meta", undefined],
+  ["POST", "transactions/search", {}],
+])("answers %s %s with one query", async (method, path, body) => {
+  const acct = (await post("accounts", { name: "Cash" })).id;
+  await post("transactions", { account_id: acct, date: "2026-10-01", amount: -5, payee: "A" });
+  const db = ctx.db;
+  let queries = 0;
+  ctx.db = { ...db, query: (sql, params) => (queries++, db.query(sql, params)) };
+  expect((await call(method, path, body)).status).toBe(200);
+  expect(queries).toBe(1);
+});
+
+it("returns empty lists from meta on an empty database", async () => {
+  const m = await (await call("GET", "meta")).json();
+  expect([m.categories, m.accounts, m.tags, m.groups, m.plaid_items, m.date_bounds]).toEqual([[], [], [], [], [], { start: null, end: null }]);
 });
 
 it("rejects a bad cursor", async () => {
