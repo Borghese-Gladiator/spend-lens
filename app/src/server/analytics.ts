@@ -239,7 +239,9 @@ export function comparisonRange(q: AnalyticsQuery): [string, string] {
   const prevEnd = addDays(start, -1);
   const [sy, sm, sd] = start.split("-").map(Number);
   const [ey, em] = end.split("-").map(Number);
-  if (sd === 1 && addDays(end, 1).endsWith("-01")) {
+  const wholeMonths = sd === 1 && addDays(end, 1).endsWith("-01");
+  if (sm === 1 && sd === 1 && ey === sy && !wholeMonths) return [shiftYear(start, -1), shiftYear(end, -1)];
+  if (wholeMonths) {
     const months = (ey - sy) * 12 + em - sm + 1;
     const first = sy * 12 + sm - 1 - months;
     return [fmt(new Date(Date.UTC(Math.floor(first / 12), first % 12, 1))), prevEnd];

@@ -103,6 +103,10 @@ const CATS: [string, string, string[], [number, number], number][] = [
   ["Entertainment", "Lifestyle", ["AMC", "Steam", "Ticketmaster"], [12, 120], 2],
   ["Travel", "Lifestyle", ["Delta", "Airbnb", "Marriott"], [150, 900], 0.4],
 ];
+const TRIPS: [string, number, number, [number, number, string][]][] = [
+  ["Lisbon", 3, 7, [[3, 640, "Delta"], [4, 520, "Airbnb"]]],
+  ["Montreal", 17, 20, [[17, 310, "Delta"], [18, 280, "Marriott"]]],
+];
 const SUBS: [string, number, string][] = [
   ["Netflix", 15.49, "Subscriptions"],
   ["Spotify", 11.99, "Subscriptions"],
@@ -174,6 +178,19 @@ export async function seedDemo(db: Db): Promise<number> {
        FROM (VALUES ('plaid', 'mock-dup', ?, 'CORNER GROCERY'), ('csv', 'mock-dup-csv', ?, 'Corner Grocery')) v(s, sid, d, p)`,
       [new Date(end - 10 * 86_400_000).toISOString().slice(0, 10), new Date(end - 8 * 86_400_000).toISOString().slice(0, 10)],
     );
+    const lastMonth = (d: number) => new Date(Date.UTC(today.getFullYear(), today.getMonth() - 1, d)).toISOString().slice(0, 10);
+    for (const [name, from, to, items] of TRIPS) {
+      const trip = await scalar(tx, "INSERT INTO trips (name, start_date, end_date) VALUES (?, ?, ?) RETURNING id", [name, lastMonth(from), lastMonth(to)]);
+      for (const [d, amount, m] of items) {
+        const id = await scalar(
+          tx,
+          `INSERT INTO transactions (source, account_id, date, amount, payee_raw, merchant, category_id, tags)
+           VALUES ('manual', ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          [card, lastMonth(d), -amount, m, m, cat.get("Travel")!, ["vacation"]],
+        );
+        await tx.query("INSERT INTO trip_transactions (trip_id, transaction_id) VALUES (?, ?)", [trip, id]);
+      }
+    }
     const income = { year: today.getFullYear() - 1, status: "single", gross: 140000, trad_401k: 23500, roth_401k: 0, employer_match: 5000, hsa: 4300 };
     await tx.query("INSERT INTO app_settings (key, value) VALUES ('income', ?) ON CONFLICT (key) DO NOTHING", [JSON.stringify({ years: [income] })]);
   });
