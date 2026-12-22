@@ -7,6 +7,7 @@
 import type { Settings } from "./config";
 import { decrypt, encrypt } from "./crypto";
 import { categoryIdFor, one, scalar, type Db, type Row } from "./db";
+import { pruneHistory } from "./history";
 import { applyRules } from "./rules";
 
 const HOSTS = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
@@ -406,5 +407,6 @@ async function runSync(
     "UPDATE sync_runs SET status = 'ok', added = ?, modified = ?, removed = ?, finished_at = now() WHERE id = ?",
     [...counts, runId],
   );
+  await pruneHistory(db);
   return { added: counts[0], modified: counts[1], removed: counts[2] };
 }

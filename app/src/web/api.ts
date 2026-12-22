@@ -65,6 +65,7 @@ export interface Filters {
   include_excluded_categories?: boolean;
   exclude_ids?: number[];
   trip_id?: number | null;
+  rule_id?: number | null;
 }
 
 export interface AnalyticsQuery {

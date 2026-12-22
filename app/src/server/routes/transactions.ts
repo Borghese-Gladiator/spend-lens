@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { HttpError } from "../api";
 import { BadRequest, FiltersSchema, whereClause } from "../analytics";
-import { one, scalar, type Row } from "../db";
+import { one, scalar, type Db, type Row } from "../db";
+import { RULE_NAME } from "../rules";
 import { csvCell, id, patchTxns, route, TxnPatch, TxnType, type Route } from "./shared";
 
 const TxnSearch = z.object({
@@ -53,6 +54,18 @@ const SplitIn = z.object({
 });
 const BulkIds = z.object({ ids: z.array(z.number().int()).min(1).max(5000) });
 const BulkPatch = BulkIds.extend({ patch: TxnPatch });
+
+const undoablePatch = (db: Db, ids: number[], patch: z.infer<typeof TxnPatch>) =>
+  db.tx(async (t) => {
+    const old = await t.query(
+      `SELECT id, category_id, merchant, tags, notes, type, reviewed, user_edited
+       FROM transactions WHERE id = ANY(?::bigint[]) ORDER BY id FOR UPDATE`,
+      [ids],
+    );
+    const exec = await one<{ id: number }>(t, "INSERT INTO rule_executions (rule_id, old_values) VALUES (NULL, ?) RETURNING id", [JSON.stringify(old)]);
+    await patchTxns(t, ids, patch);
+    return { updated: old.length, execution_id: Number(exec!.id) };
+  });
 
 function txnWhere(body: z.infer<typeof TxnSearch>): [string, unknown[]] {
   let [where, params] = whereClause(body.filters, null);
@@ -123,17 +136,7 @@ export const transactionRoutes: Route[] = [
   route({
     method: "POST", path: "transactions/bulk", tag: "transactions", summary: "Change many transactions at one time. Undo it with rule-executions/:id/undo",
     body: BulkPatch,
-    handler: async ({ db }, { body: b }) =>
-      db.tx(async (t) => {
-        const old = await t.query(
-          `SELECT id, category_id, merchant, tags, notes, type, reviewed, user_edited
-           FROM transactions WHERE id = ANY(?::bigint[]) ORDER BY id FOR UPDATE`,
-          [b.ids],
-        );
-        const exec = await one<{ id: number }>(t, "INSERT INTO rule_executions (rule_id, old_values) VALUES (NULL, ?) RETURNING id", [JSON.stringify(old)]);
-        await patchTxns(t, b.ids, b.patch);
-        return { updated: old.length, execution_id: Number(exec!.id) };
-      }),
+    handler: async ({ db }, { body: b }) => undoablePatch(db, b.ids, b.patch),
   }),
   route({
     method: "POST", path: "transactions/bulk-delete", tag: "transactions", summary: "Delete many manual or CSV transactions and their split parts",
@@ -170,8 +173,10 @@ export const transactionRoutes: Route[] = [
     method: "GET", path: "transactions/:id/history", tag: "transactions", summary: "List the changes to one transaction",
     handler: async ({ db }, { params }) =>
       db.query(
-        `SELECT h.id, h.source, h.rule_id, h.field, h.old_value, h.new_value, h.created_at
-         FROM transaction_changes h WHERE h.transaction_id = ? ORDER BY h.id DESC`,
+        `SELECT h.id, h.source, h.rule_id, CASE WHEN h.rule_id IS NULL THEN NULL ELSE ${RULE_NAME} END AS rule_name,
+                h.field, h.old_value, h.new_value, h.created_at
+         FROM transaction_changes h LEFT JOIN rules r ON r.id = h.rule_id
+         WHERE h.transaction_id = ? ORDER BY h.id DESC`,
         [id(params[0])],
       ),
   }),
@@ -205,10 +210,7 @@ export const transactionRoutes: Route[] = [
   route({
     method: "PATCH", path: "transactions/:id", tag: "transactions", summary: "Change one transaction",
     body: TxnPatch,
-    handler: async ({ db }, { params, body }) => {
-      await patchTxns(db, [id(params[0])], body);
-      return { ok: true };
-    },
+    handler: async ({ db }, { params, body }) => ({ ok: true, ...(await undoablePatch(db, [id(params[0])], body)) }),
   }),
   route({
     method: "DELETE", path: "transactions/:id", tag: "transactions", summary: "Delete a manual or CSV transaction",

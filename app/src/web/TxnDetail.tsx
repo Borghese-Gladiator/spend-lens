@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Field } from "@/components/pick";
 import { Alert } from "@/components/ui/alert";
@@ -51,6 +52,7 @@ interface Change {
   id: number;
   source: string;
   rule_id: number | null;
+  rule_name: string | null;
   field: string;
   old_value: unknown;
   new_value: unknown;
@@ -86,7 +88,7 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
     setSaving(true);
     setSaveError(null);
     try {
-      await api(`/transactions/${id}`, {
+      const r = await api<{ execution_id: number }>(`/transactions/${id}`, {
         merchant: v.merchant,
         category_id: v.category_id ?? undefined,
         clear_category: v.category_id == null,
@@ -98,6 +100,21 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
       }, "PATCH");
       setDraft({});
       bump();
+      toast.success("Saved", {
+        duration: 10_000,
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            try {
+              await api(`/rule-executions/${r.execution_id}/undo`, {});
+              bump();
+              toast.success("Restored the old values");
+            } catch (e) {
+              toast.error((e as Error).message);
+            }
+          },
+        },
+      });
     } catch (e) {
       setSaveError((e as Error).message);
     } finally {
@@ -267,7 +284,7 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
               return (
                 <TableRow key={c.id} className="border-0">
                   <TableCell>{c.created_at.slice(0, 16).replace("T", " ")}</TableCell>
-                  <TableCell>{c.source === "rule" ? `Rule ${c.rule_id}` : c.source === "undo" ? "Undo" : "You"}</TableCell>
+                  <TableCell>{c.source === "rule" ? (c.rule_name ?? "Deleted rule") : c.source === "undo" ? "Undo" : "You"}</TableCell>
                   <TableCell>{c.field === "category_id" ? "category" : c.field}: {label(c.old_value)} → {label(c.new_value)}</TableCell>
                 </TableRow>
               );
