@@ -79,8 +79,23 @@ Account Activity,,,,,,,,,,,,,,,,,,,,,
 ,,,,,,,,,,,,,,,,$120.00,,,,,
 ,3956123456789012345,2026-01-05T18:23:45,Payment,Complete,Dinner,Jane Doe,John Smith,- $25.00,,0,,0,,Venmo balance,,,,,Venmo,,
 ,3956123456789012346,2026-01-07T09:01:12,Payment,Complete,Rent share,Alex Lee,Jane Doe,+ $800.00,,0,,0,,,Venmo balance,,,,Venmo,,
+,3956123456789012347,2026-01-09T10:00:00,Standard Transfer,Issued,,,,- $100.00,,0,,0,,Venmo balance,Chase Checking,,,,,,
 ,,,,,,,,,,,,,,,,,$895.00,$0.00,,$0.00,"In case of errors or questions about your electronic transfers..."
 `;
+
+it("keeps Venmo notes, marks bank transfers as transfers, and dedupes on the Venmo ID", async () => {
+  await run(VENMO, { account_id: await addAccount(db) });
+  const rows = await db.query<{ merchant: string; notes: string; txn_type: string }>(
+    "SELECT merchant, notes, txn_type FROM reportable ORDER BY date",
+  );
+  expect(rows.map((r) => [r.merchant, r.notes, r.txn_type])).toEqual([
+    ["John Smith", "Dinner", "expense"],
+    ["Alex Lee", "Rent share", "expense"],
+    ["(unknown)", null, "transfer"],
+  ]);
+  const again = await run(VENMO, { account_id: await addAccount(db) });
+  expect([again.added, again.skipped_duplicates]).toEqual([0, 3]);
+});
 
 const BOFA = `Description,,Summary Amt.
 Beginning balance as of 01/01/2026,,"1,000.00"
@@ -116,7 +131,7 @@ const MINT = `Date,Description,Original Description,Amount,Transaction Type,Cate
 const MINT_ROWS = [["2026-01-05", -54.2, "Whole Foods"], ["2026-01-15", 3000, "Employer"]];
 
 it.each([
-  ["Venmo", VENMO, "negative_is_expense", [["2026-01-05", -25, "John Smith"], ["2026-01-07", 800, "Alex Lee"]]],
+  ["Venmo", VENMO, "negative_is_expense", [["2026-01-05", -25, "John Smith"], ["2026-01-07", 800, "Alex Lee"], ["2026-01-09", -100, null]]],
   ["Bank of America", BOFA, "negative_is_expense", [["2026-01-02", -15.99, "NETFLIX"], ["2026-01-03", 2000, "PAYROLL"]]],
   ["Discover", DISCOVER, "positive_is_expense", [["2026-01-05", -25, "AMAZON"]]],
   ["Apple Card", APPLE_CARD, "positive_is_expense", [["2026-01-05", -9.99, "APPLE.COM/BILL"]]],
