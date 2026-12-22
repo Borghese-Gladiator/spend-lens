@@ -125,6 +125,7 @@ export function Chart({ rows, dimensions, metric, kind, height = 320, horizontal
       rows.forEach((r) => totals.set(r.d1!, (totals.get(r.d1!) ?? 0) + Math.abs(r.value ?? 0)));
       const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
       const keep = ranked.slice(0, MAX_SERIES - 1);
+      if (TIME_DIMS.includes(dim1)) keep.sort();
       const hasOther = ranked.length > keep.length;
       const names = hasOther ? [...keep, "Other"] : keep;
       const grid = new Map<string, number>();
