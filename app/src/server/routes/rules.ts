@@ -1,6 +1,8 @@
+import { z } from "zod";
+
 import { HttpError } from "../api";
 import { one } from "../db";
-import { applyAllRules, applyRule, createRule, previewRule, RuleIn, updateRule } from "../rules";
+import { applyAllRules, applyRule, createRule, moveRule, previewRule, RuleIn, updateRule } from "../rules";
 import { id, route, type Route } from "./shared";
 
 export const ruleRoutes: Route[] = [
@@ -10,7 +12,7 @@ export const ruleRoutes: Route[] = [
       db.query(
         `SELECT r.*, a.name AS account, c.name AS category FROM rules r
          LEFT JOIN accounts a ON a.id = r.account_id LEFT JOIN categories c ON c.id = r.set_category_id
-         ORDER BY r.id`,
+         ORDER BY r.position, r.id`,
       ),
   }),
   route({
@@ -29,6 +31,14 @@ export const ruleRoutes: Route[] = [
   route({
     method: "POST", path: "rules/apply-all", tag: "rules", summary: "Apply every rule to the matching transactions",
     handler: async ({ db }) => applyAllRules(db),
+  }),
+  route({
+    method: "POST", path: "rules/:id/move", tag: "rules", summary: "Move a rule up or down in the order",
+    body: z.object({ direction: z.enum(["up", "down"]) }),
+    handler: async ({ db }, { params, body }) => {
+      if (!(await moveRule(db, id(params[0]), body.direction))) throw new HttpError(404, "rule not found");
+      return { ok: true };
+    },
   }),
   route({
     method: "POST", path: "rules/:id/preview", tag: "rules", summary: "List the transactions that a rule matches",

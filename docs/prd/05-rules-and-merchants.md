@@ -33,15 +33,15 @@ Merchant normalization is a rule action. There is no separate alias table. A rul
 | 19 | Undo an apply | Old values return | Works | Only for a manual apply |
 | 20 | Run all rules on new rows from a sync or an import | New rows classify | Works | |
 | 21 | Undo the changes of one sync | Old values return | Missing | New-row runs write no execution record |
-| 22 | Set the order of rules | A rule moves up or down | Missing | Today the order is the rule id. A later rule wins. |
+| 22 | Set the order of rules | A rule moves up or down | Works | Move up and Move down on Rules. For each field, the first matching rule wins. |
 | 23 | See the rule that changed a row | Rule id and old values on the row | Missing | See PRD 08 |
 | 24 | See the list of clean merchants with row counts | One line for each merchant | Missing | |
 | 25 | Rename or merge two merchants | A rule saves, and past rows update | Missing | A merge writes a rule |
 | 26 | Skip rows that the user edited | The row does not change | Works | `user_edited` |
 
-## Decision to make
+## Decision
 
-The old PRD says the first matching rule wins for each field. The code says the last matching rule wins. Pick one and write it in the rules screen. Recommendation: keep "last wins" and show the order in the list. A specific rule goes below a general rule.
+For each field, the first matching rule wins. The Rules screen shows the order, and a rule moves up or down. A specific rule goes above a general rule. A manual edit wins over every rule.
 
 ## Result
 

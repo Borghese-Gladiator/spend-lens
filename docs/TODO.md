@@ -58,7 +58,7 @@ Only the open steps are here. The other steps have code.
 - 🟡 [ ] **Split mark** (PRD 06 step 9). Show a split mark and the parent in the transaction list.
 - 🟡 [ ] **Trips in Ask** (PRD 09 step 6). The query schema has `trip_id`. `catalog()` in `server/ask.ts` sends no trip names, so the model cannot find a trip.
 - **Rules** (PRD 05):
-  - 🤔 [ ] **Rule order** (step 22). The code makes the last matching rule win. The old PRD says the first rule wins. Decide, then add order controls.
+  - [x] **Rule order** (step 22). The first matching rule wins for each field. Move up and Move down on Rules.
   - ⬜ [ ] **Sync-time rule runs** (step 21, PRD 08 step 8). Record the rule run on a CSV import or a Plaid sync as a batch, so that it can be undone.
   - 🟡 [ ] **Text match** (step 8). Add "starts with" and regex. Add a match-type control in the form. Today the form has "contains" only.
   - ⬜ [ ] **More conditions** (step 9). Match on category, date, and type.
