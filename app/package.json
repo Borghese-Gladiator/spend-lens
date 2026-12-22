@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:pg": "bash scripts/test-pg.sh",
     "test:e2e": "playwright test",
+    "e2e:setup": "playwright test tests/e2e/setup.spec.ts --project=desktop",
     "check-types": "tsc --noEmit",
     "seed": "tsx scripts/seed-demo.ts",
     "setup": "npm install && tsx scripts/setup.ts"
