@@ -58,6 +58,13 @@ interface Rule {
   set_tags: string[];
   set_reviewed: boolean;
   set_type: string | null;
+  text_match: string;
+  match_category_id: number | null;
+  match_category: string | null;
+  date_from: string | null;
+  date_to: string | null;
+  match_type: string | null;
+  set_notes: string | null;
 }
 
 interface PreviewRow {
@@ -75,9 +82,25 @@ interface RuleForm {
   type: string | null;
   tags: string;
   reviewed: boolean;
+  match: string;
+  matchCategory: string | null;
+  dateFrom: string;
+  dateTo: string;
+  matchType: string | null;
+  notes: string;
 }
 
-const BLANK: RuleForm = { text: "", merchant: "", category: null, type: null, tags: "", reviewed: false };
+const BLANK: RuleForm = {
+  text: "", merchant: "", category: null, type: null, tags: "", reviewed: false,
+  match: "contains", matchCategory: null, dateFrom: "", dateTo: "", matchType: null, notes: "",
+};
+
+const MATCHES = [
+  { value: "contains", label: "Contains" },
+  { value: "equals", label: "Equals" },
+  { value: "starts_with", label: "Starts with" },
+  { value: "regex", label: "Regex" },
+];
 
 function formFromParam(raw: string | null): RuleForm | null {
   if (!raw) return null;
@@ -102,12 +125,22 @@ const toForm = (r: Rule): RuleForm => ({
   type: r.set_type,
   tags: r.set_tags.join(", "),
   reviewed: r.set_reviewed,
+  match: r.text_match,
+  matchCategory: r.match_category_id == null ? null : String(r.match_category_id),
+  dateFrom: r.date_from ?? "",
+  dateTo: r.date_to ?? "",
+  matchType: r.match_type,
+  notes: r.set_notes ?? "",
 });
 
 function describe(r: Rule): [string, string] {
   const when = [
-    r.text_contains && `text contains "${r.text_contains}"`,
+    r.text_contains && `text ${MATCHES.find((m) => m.value === r.text_match)?.label.toLowerCase()} "${r.text_contains}"`,
     r.account && `account is ${r.account}`,
+    r.match_category && `category is ${r.match_category}`,
+    r.date_from && `date ≥ ${r.date_from}`,
+    r.date_to && `date ≤ ${r.date_to}`,
+    r.match_type && `type is ${r.match_type}`,
     r.amount_min !== null && `amount ≥ ${r.amount_min}`,
     r.amount_max !== null && `amount ≤ ${r.amount_max}`,
   ].filter(Boolean);
@@ -117,6 +150,7 @@ function describe(r: Rule): [string, string] {
     r.set_type && `type ${r.set_type}`,
     r.set_tags.length > 0 && `tags ${r.set_tags.join(", ")}`,
     r.set_reviewed && "reviewed",
+    r.set_notes && `notes "${r.set_notes}"`,
   ].filter(Boolean);
   return [when.join(" and ") || "every row", then.join(", ") || "nothing"];
 }
@@ -159,6 +193,12 @@ export function Rules() {
       set_type: form.type,
       set_tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
       set_reviewed: form.reviewed,
+      text_match: form.match,
+      match_category_id: form.matchCategory ? Number(form.matchCategory) : null,
+      date_from: form.dateFrom || null,
+      date_to: form.dateTo || null,
+      match_type: form.matchType,
+      set_notes: form.notes || null,
     };
     try {
       if (editing) await api(`/rules/${editing.id}`, body, "PUT");
@@ -287,11 +327,19 @@ export function Rules() {
       <form onSubmit={submit} data-tour="rule" className={`${CARD} p-5`}>
         <h2 className="text-sm font-bold">{editing ? `Edit rule ${editing.id}` : "Add a rule"}</h2>
         <div className="mt-2 flex flex-wrap items-end gap-2">
-          <Field label="Text contains" className="w-44">{(id) => <Input id={id} ref={textRef} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
+          <Pick label="Match type" className="w-36" data={MATCHES} value={form.match} onChange={(v) => v && setForm({ ...form, match: v })} />
+          <Field label="Text" className="w-44">{(id) => <Input id={id} ref={textRef} placeholder="STARBUCKS" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}</Field>
+          <Pick label="Category is" clearable className="w-44" data={meta?.categories.map((c) => ({ value: String(c.id), label: c.name })) ?? []} value={form.matchCategory} onChange={(v) => setForm({ ...form, matchCategory: v })} />
+          <Field label="Date from" className="w-40">{(id) => <Input id={id} type="date" value={form.dateFrom} onChange={(e) => setForm({ ...form, dateFrom: e.target.value })} />}</Field>
+          <Field label="Date to" className="w-40">{(id) => <Input id={id} type="date" value={form.dateTo} onChange={(e) => setForm({ ...form, dateTo: e.target.value })} />}</Field>
+          <Pick label="Type is" clearable className="w-48" data={TYPES} value={form.matchType} onChange={(v) => setForm({ ...form, matchType: v })} />
+        </div>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
           <Field label="Set merchant" className="w-40">{(id) => <Input id={id} placeholder="Starbucks" value={form.merchant} onChange={(e) => setForm({ ...form, merchant: e.target.value })} />}</Field>
           <Pick label="Set category" clearable className="w-44" data={meta?.categories.map((c) => ({ value: String(c.id), label: c.name })) ?? []} value={form.category} onChange={(v) => setForm({ ...form, category: v })} />
           <Pick label="Set type" clearable className="w-48" data={TYPES} value={form.type} onChange={(v) => setForm({ ...form, type: v })} />
           <Field label="Add tags (comma separated)" className="w-48">{(id) => <Input id={id} value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />}</Field>
+          <Field label="Set notes" className="w-48">{(id) => <Input id={id} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
           <div className="flex h-9 items-center gap-2">
             <Checkbox id="rule-reviewed" checked={form.reviewed} onCheckedChange={(on) => setForm({ ...form, reviewed: on === true })} />
             <Label htmlFor="rule-reviewed">Mark reviewed</Label>
