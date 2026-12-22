@@ -175,7 +175,7 @@ export function Rules() {
   return (
     <Page
       title="Rules"
-      subtitle="Rules run on new rows from CSV import and bank sync, in the order shown. A later rule wins over an earlier one. A rule never changes a row that you edited, and editing a rule does not change rows that it already changed."
+      subtitle="Rules run on new rows from CSV import and bank sync, in the order shown. For each field, the first matching rule wins. Use Move up and Move down to change the order. A rule never changes a row that you edited, and editing a rule does not change rows that it already changed."
     >
       {rules.length === 0 && (
         <EmptyState
@@ -200,14 +200,20 @@ export function Rules() {
           <TableRow><TableHead>When</TableHead><TableHead>Then set</TableHead><TableHead /></TableRow>
         </TableHeader>
         <TableBody>
-          {rules.map((r) => {
+          {rules.map((r, i) => {
             const [when, then] = describe(r);
+            const move = async (direction: "up" | "down") => {
+              await api(`/rules/${r.id}/move`, { direction });
+              load();
+            };
             return (
               <TableRow key={r.id}>
                 <TableCell>{when}</TableCell>
                 <TableCell>{then}</TableCell>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-2">
+                    <Button size="xs" variant="outline" disabled={i === 0} onClick={() => move("up")}>Move up</Button>
+                    <Button size="xs" variant="outline" disabled={i === rules.length - 1} onClick={() => move("down")}>Move down</Button>
                     <Button size="xs" variant="outline" onClick={async () => {
                       const p = await api<{ count: number; items: PreviewRow[] }>(`/rules/${r.id}/preview`, {});
                       setPreview({ id: r.id, ...p });

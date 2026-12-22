@@ -1,7 +1,8 @@
 /**
  * Rules run on new CSV and Plaid rows. Conditions: payee or merchant text (case-insensitive),
  * account, and an amount range on the absolute amount. Rows with user_edited are never changed.
- * Rules run in id order, so a later rule wins over an earlier one.
+ * Rules have a position that the user sets on the Rules page. For each field, the first matching rule
+ * (lowest position) that sets the field wins. To get this, the rules run from the last position to the first.
  */
 import { z } from "zod";
 
@@ -56,8 +57,8 @@ const ruleParams = (r: z.output<typeof RuleIn>) => [
 
 export async function createRule(db: Db, rule: z.input<typeof RuleIn>): Promise<number> {
   const rows = await db.query<{ id: number }>(
-    `INSERT INTO rules (text_contains, account_id, amount_min, amount_max, set_category_id, set_merchant, set_tags, set_reviewed, set_type, text_match)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    `INSERT INTO rules (text_contains, account_id, amount_min, amount_max, set_category_id, set_merchant, set_tags, set_reviewed, set_type, text_match, position)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM rules)) RETURNING id`,
     ruleParams(RuleIn.parse(rule)),
   );
   return Number(rows[0].id);
@@ -72,9 +73,25 @@ export async function updateRule(db: Db, ruleId: number, rule: z.input<typeof Ru
   return rows.length > 0;
 }
 
+const LAST_FIRST = "SELECT id FROM rules ORDER BY position DESC, id DESC";
+
+export async function moveRule(db: Db, ruleId: number, direction: "up" | "down"): Promise<boolean> {
+  return db.tx(async (t) => {
+    const rules = await t.query<{ id: number }>("SELECT id FROM rules ORDER BY position, id FOR UPDATE");
+    const ids = rules.map((r) => Number(r.id));
+    const i = ids.indexOf(ruleId);
+    if (i < 0) return false;
+    const j = direction === "up" ? i - 1 : i + 1;
+    if (j < 0 || j >= ids.length) return true;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await t.query("UPDATE rules r SET position = o.n FROM unnest(?::bigint[]) WITH ORDINALITY AS o(id, n) WHERE r.id = o.id", [ids]);
+    return true;
+  });
+}
+
 export async function applyRules(db: Db, ids: number[]): Promise<void> {
   if (!ids.length) return;
-  const rules = await db.query<{ id: number }>("SELECT id FROM rules ORDER BY id");
+  const rules = await db.query<{ id: number }>(LAST_FIRST);
   for (const { id } of rules)
     await tracked(db, ids, "rule", id, () =>
       db.query(`UPDATE transactions t SET ${SET} FROM rules r WHERE r.id = ? AND t.id = ANY(?::bigint[]) AND ${MATCH}`, [id, ids]),
@@ -83,8 +100,8 @@ export async function applyRules(db: Db, ids: number[]): Promise<void> {
 
 export const DEFAULT_RULES: [texts: string[], merchant: string, category: string, group: string][] = [
   [["amazon", "amzn"], "Amazon", "Shopping", "Lifestyle"],
-  [["costco"], "Costco", "Groceries", "Food"],
   [["costco gas"], "Costco Gas", "Gas", "Transport"],
+  [["costco"], "Costco", "Groceries", "Food"],
   [["cumberland farms"], "Cumberland Farms", "Gas", "Transport"],
   [["guanachapis"], "Guanachapis Express", "Restaurants", "Food"],
   [["kimball farm"], "Kimball Farm", "Entertainment", "Lifestyle"],
@@ -103,6 +120,7 @@ export async function seedDefaultRules(db: Db): Promise<void> {
   const seeded = new Set(
     (await db.query<{ key: string }>("SELECT key FROM app_settings WHERE starts_with(key, 'default_rule:')")).map((r) => r.key),
   );
+  const added: number[] = [];
   for (const [texts, merchant, category, group] of DEFAULT_RULES)
     for (const text of texts.filter((x) => !seeded.has(`default_rule:${x}`))) {
       const ruleId = await db.tx(async (t) => {
@@ -114,12 +132,13 @@ export async function seedDefaultRules(db: Db): Promise<void> {
         const set_category_id = await categoryIdFor(t, category, group);
         return createRule(t, { text_contains: text, set_merchant: merchant, set_category_id });
       });
-      if (ruleId) await applyRule(db, ruleId);
+      if (ruleId) added.push(ruleId);
     }
+  for (const ruleId of added.reverse()) await applyRule(db, ruleId);
 }
 
 export async function applyAllRules(db: Db) {
-  const rules = await db.query<{ id: number }>("SELECT id FROM rules ORDER BY id");
+  const rules = await db.query<{ id: number }>(LAST_FIRST);
   let changed = 0;
   for (const { id } of rules) changed += (await applyRule(db, Number(id))).changed;
   return { rules: rules.length, changed };
