@@ -33,6 +33,9 @@ const MATCH = `NOT t.user_edited
   AND (r.amount_min IS NULL OR abs(t.amount) >= r.amount_min)
   AND (r.amount_max IS NULL OR abs(t.amount) <= r.amount_max)`;
 
+export const RULE_NAME = `CASE WHEN r.id IS NULL THEN 'Deleted rule'
+  ELSE COALESCE('"' || r.text_contains || '"', r.set_merchant, (SELECT name FROM categories WHERE id = r.set_category_id), 'Any transaction') || ' rule' END`;
+
 const SET = `category_id = COALESCE(r.set_category_id, t.category_id),
   merchant = COALESCE(r.set_merchant, t.merchant),
   type = COALESCE(r.set_type, t.type),
@@ -176,6 +179,21 @@ export const undoExecution = (db: Db, execId: number) =>
     await t.query("UPDATE rule_executions SET undone_at = now() WHERE id = ?", [execId]);
     return { restored: rows.length };
   });
+
+export const executionRows = (db: Db, execId: number) =>
+  db.query(
+    `SELECT t.id, t.date, COALESCE(t.merchant, t.payee_raw) AS payee,
+       x.v - 'id' AS old_values,
+       jsonb_build_object('category_id', t.category_id, 'merchant', t.merchant, 'tags', t.tags, 'notes', t.notes,
+         'type', t.type, 'reviewed', t.reviewed) AS new_values,
+       oc.name AS old_category, nc.name AS new_category
+     FROM rule_executions e CROSS JOIN LATERAL jsonb_array_elements(e.old_values) AS x(v)
+     JOIN transactions t ON t.id = (x.v ->> 'id')::bigint
+     LEFT JOIN categories oc ON oc.id = (x.v ->> 'category_id')::bigint
+     LEFT JOIN categories nc ON nc.id = t.category_id
+     WHERE e.id = ? ORDER BY t.date DESC, t.id`,
+    [execId],
+  );
 
 export async function listMerchants(db: Db): Promise<{ merchant: string; count: number; first: string; last: string }[]> {
   const rows = await db.query<{ merchant: string; n: string; first: string; last: string }>(

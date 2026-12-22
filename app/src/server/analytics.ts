@@ -74,6 +74,7 @@ export const FiltersSchema = z.object({
   include_excluded_categories: z.boolean().default(false),
   exclude_ids: ids,
   trip_id: z.number().int().nullish(),
+  rule_id: z.number().int().nullish(),
 });
 export type Filters = z.infer<typeof FiltersSchema>;
 
@@ -159,6 +160,10 @@ export function whereClause(f: Filters, measure: Measure | null): [string, unkno
   if (f.trip_id != null) {
     clauses.push("id IN (SELECT transaction_id FROM trip_transactions WHERE trip_id = ?)");
     params.push(f.trip_id);
+  }
+  if (f.rule_id != null) {
+    clauses.push("id IN (SELECT transaction_id FROM transaction_changes WHERE rule_id = ?)");
+    params.push(f.rule_id);
   }
   return [clauses.join(" AND ") || "TRUE", params];
 }

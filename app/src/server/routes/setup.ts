@@ -9,7 +9,7 @@ import { one, scalar, type Db } from "../db";
 import { tracked } from "../history";
 import { tooMany } from "../limit";
 import { hasLiveAsk, mockAsk } from "../mock";
-import { listMerchants, MerchantRenameIn, renameMerchants, undoExecution } from "../rules";
+import { executionRows, listMerchants, MerchantRenameIn, RULE_NAME, renameMerchants, undoExecution } from "../rules";
 import { IncomeSchema, loadIncome, saveIncome } from "../savings";
 import { id, route, type Route } from "./shared";
 
@@ -34,7 +34,8 @@ const CategoryIn = z.object({
   exclude_from_totals: z.boolean().default(false),
   archived: z.boolean().default(false),
 });
-const DeleteAllIn = z.object({ confirm: z.literal("delete") });
+const HistoryRetentionIn = z.object({ days: z.number().int().min(1).nullable() });
+const DeleteAllIn =z.object({ confirm: z.literal("delete") });
 
 const ChecklistMarkIn = z.object({ key: z.enum(["hidden", "analysis", "offered"]) });
 const CHECKLIST = `
@@ -235,6 +236,34 @@ export const setupRoutes: Route[] = [
       const out = await undoExecution(db, id(params[0]));
       if (!out) throw new HttpError(404, "execution not found");
       return out;
+    },
+  }),
+  route({
+    method: "GET", path: "rule-executions/:id", tag: "rules", summary: "List each row of one rule run or bulk edit, with the old and the new values",
+    handler: async ({ db }, { params }) => {
+      const eid = id(params[0]);
+      const exec = await one(
+        db,
+        `SELECT e.id, e.rule_id, CASE WHEN e.rule_id IS NULL THEN 'Bulk edit' ELSE ${RULE_NAME} END AS rule, e.created_at, e.undone_at
+         FROM rule_executions e LEFT JOIN rules r ON r.id = e.rule_id WHERE e.id = ?`,
+        [eid],
+      );
+      if (!exec) throw new HttpError(404, "execution not found");
+      return { ...exec, rows: await executionRows(db, eid) };
+    },
+  }),
+  route({
+    method: "PUT", path: "settings/history-retention", tag: "setup", summary: "Keep the change history this many days. null keeps it forever",
+    body: HistoryRetentionIn,
+    handler: async ({ db }, { body: { days } }) => {
+      if (days == null) await db.query("DELETE FROM app_settings WHERE key = 'history_retention_days'");
+      else
+        await db.query(
+          `INSERT INTO app_settings (key, value) VALUES ('history_retention_days', to_jsonb(?::int))
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+          [days],
+        );
+      return { days };
     },
   }),
   route({

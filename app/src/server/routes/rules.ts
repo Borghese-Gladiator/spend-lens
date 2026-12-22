@@ -1,6 +1,6 @@
 import { HttpError } from "../api";
 import { one } from "../db";
-import { applyAllRules, applyRule, createRule, previewRule, RuleIn, updateRule } from "../rules";
+import { applyAllRules, applyRule, createRule, previewRule, RULE_NAME, RuleIn, updateRule } from "../rules";
 import { id, route, type Route } from "./shared";
 
 export const ruleRoutes: Route[] = [
@@ -8,7 +8,7 @@ export const ruleRoutes: Route[] = [
     method: "GET", path: "rules", tag: "rules", summary: "List the rules",
     handler: async ({ db }) =>
       db.query(
-        `SELECT r.*, a.name AS account, c.name AS category FROM rules r
+        `SELECT r.*, ${RULE_NAME} AS name, a.name AS account, c.name AS category FROM rules r
          LEFT JOIN accounts a ON a.id = r.account_id LEFT JOIN categories c ON c.id = r.set_category_id
          ORDER BY r.id`,
       ),

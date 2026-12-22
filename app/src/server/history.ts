@@ -1,4 +1,14 @@
-import type { Db } from "./db";
+import { scalar, type Db } from "./db";
+
+export async function pruneHistory(db: Db): Promise<number> {
+  const days = await scalar(db, "SELECT value FROM app_settings WHERE key = 'history_retention_days'");
+  if (days == null) return 0;
+  const rows = await db.query(
+    "DELETE FROM transaction_changes WHERE created_at < now() - make_interval(days => ?::int) RETURNING id",
+    [Number(days)],
+  );
+  return rows.length;
+}
 
 const FIELDS = ["category_id", "merchant", "tags", "notes", "type", "reviewed"] as const;
 

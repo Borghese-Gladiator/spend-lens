@@ -50,9 +50,11 @@ export function Transactions() {
     const account = params.get("account");
     const category = params.get("category");
     const trip = params.get("trip");
+    const rule = params.get("rule");
     return {
       ...BASE_FILTERS,
       ...(trip ? { trip_id: Number(trip) } : {}),
+      ...(rule ? { rule_id: Number(rule) } : {}),
       ...(account ? { account_ids: [Number(account)] } : {}),
       ...(category ? { category_ids: [Number(category)] } : {}),
       ...(params.get("start") ? { start: params.get("start") } : {}),
@@ -68,6 +70,7 @@ export function Transactions() {
   const [editing, setEditing] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   const [showFilters, setShowFilters] = useState(() => params.has("category"));
+  const [batch, setBatch] = useState<number | null>(() => (params.get("batch") ? Number(params.get("batch")) : null));
 
   const page = cursors.length;
   const body = { filters, ...flags, ...sort, cursor: cursors[page - 1] ?? null, limit: PAGE };
@@ -83,9 +86,13 @@ export function Transactions() {
     () => (filters.trip_id != null ? api<{ id: number; name: string }[]>("/trips") : Promise.resolve([])),
     [filters.trip_id],
   );
+  const rules = useAsync(
+    () => (showFilters || filters.rule_id != null ? api<{ id: number; name: string }[]>("/rules") : Promise.resolve(null)),
+    [showFilters || filters.rule_id != null],
+  );
   const narrowed =
     Object.values(flags).some(Boolean) ||
-    Boolean(filters.trip_id != null || filters.search || filters.start || filters.end || filters.account_ids?.length || filters.category_ids?.length || filters.types?.length);
+    Boolean(filters.trip_id != null || filters.rule_id != null ||filters.search || filters.start || filters.end || filters.account_ids?.length || filters.category_ids?.length || filters.types?.length);
   const clearAll = () => {
     setCursors([]);
     setFilters(BASE_FILTERS);
@@ -112,6 +119,7 @@ export function Transactions() {
         toast.success(`Changed ${n} ${n === 1 ? "transaction" : "transactions"}`, {
           duration: 10_000,
           action: { label: "Undo", onClick: () => void undo(r.execution_id!) },
+          cancel: { label: "See rows", onClick: () => setBatch(r.execution_id!) },
         });
     } catch (ex) {
       toast.error((ex as Error).message);
@@ -156,19 +164,21 @@ export function Transactions() {
   const nameOf = (list: { id: number; name: string }[] | undefined, id: number | undefined) => list?.find((x) => x.id === id)?.name ?? String(id);
   const chips: { key: string; label: string; clear: () => void }[] = [
     ...(filters.trip_id != null ? [{ key: "trip", label: `Trip: ${trips.data?.find((t) => String(t.id) === String(filters.trip_id))?.name ?? "…"}`, clear: () => setF({ trip_id: null }) }] : []),
+    ...(filters.rule_id != null ? [{ key: "rule", label: `Changed by rule: ${rules.data?.find((r) => String(r.id) === String(filters.rule_id))?.name ?? "…"}`, clear: () => setF({ rule_id: null }) }] : []),
     ...(filters.account_ids?.length ? [{ key: "account", label: `Account: ${nameOf(meta?.accounts, filters.account_ids[0])}`, clear: () => setF({ account_ids: [] }) }] : []),
     ...(filters.category_ids?.length ? [{ key: "category", label: `Category: ${nameOf(meta?.categories, filters.category_ids[0])}`, clear: () => setF({ category_ids: [] }) }] : []),
     ...(filters.types?.length ? [{ key: "type", label: `Type: ${filters.types[0]}`, clear: () => setF({ types: [] }) }] : []),
     ...CHIPS.filter(([k]) => flags[k]).map(([k, label]) => ({ key: k, label, clear: () => { setCursors([]); setFlags({ ...flags, [k]: false }); } })),
   ];
   const summaryMonth = (filters.start && filters.start.slice(0, 7) === filters.end?.slice(0, 7) ? filters.start.slice(0, 7) : meta?.date_bounds.end?.slice(0, 7)) || "";
-  const activeFilters = Number(Boolean(filters.account_ids?.length)) + Number(Boolean(filters.category_ids?.length)) + Number(Boolean(filters.types?.length)) + Object.values(flags).filter(Boolean).length;
+  const activeFilters = Number(Boolean(filters.account_ids?.length)) + Number(Boolean(filters.category_ids?.length)) + Number(Boolean(filters.types?.length)) + Number(filters.rule_id != null) + Object.values(flags).filter(Boolean).length;
 
   return (
     <Page title="Transactions" subtitle="Search, filter, and review every transaction." className="pb-16 xl:grid-cols-[minmax(0,1fr)_16rem]">
       <div className="grid min-w-0 grid-cols-1 content-start gap-3">
       {adding && <AddTxn onDone={() => { setAdding(false); bump(); }} />}
       {dupes && <Duplicates onClose={() => setDupes(false)} />}
+      {batch != null && <Batch id={batch} onClose={() => setBatch(null)} />}
       <div role="toolbar" aria-label="Transaction filters" className="flex flex-wrap items-center gap-2">
         <Input placeholder="Search" aria-label="Search" className="w-full sm:w-48" value={filters.search ?? ""} onChange={(e) => setF({ search: e.target.value || null })} />
         <DateRangePicker start={filters.start ?? null} end={filters.end ?? null} onChange={(s, e) => setF({ start: s, end: e })} />
@@ -212,6 +222,15 @@ export function Transactions() {
               data={TYPES}
               value={filters.types?.[0] ?? null}
               onChange={(v) => setF({ types: v ? [v] : [] })}
+            />
+            <Pick
+              aria-label="Changed by rule"
+              placeholder="Changed by any rule"
+              clearable
+              className="w-56"
+              data={(rules.data ?? []).map((r) => ({ value: String(r.id), label: r.name }))}
+              value={filters.rule_id != null ? String(filters.rule_id) : null}
+              onChange={(v) => setF({ rule_id: v ? Number(v) : null })}
             />
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Quick filters">
@@ -335,6 +354,55 @@ function MonthSummary({ month }: { month: string }) {
         )}
       </div>
     </aside>
+  );
+}
+
+interface BatchRow {
+  id: number;
+  date: string;
+  payee: string | null;
+  old_category: string | null;
+  new_category: string | null;
+  old_values: Record<string, unknown>;
+  new_values: Record<string, unknown>;
+}
+
+const BATCH_FIELDS = ["merchant", "type", "tags", "notes", "reviewed"];
+const shown = (v: unknown) => (v == null || v === "" ? "—" : Array.isArray(v) ? v.join(", ") || "—" : String(v));
+
+function Batch({ id, onClose }: { id: number; onClose: () => void }) {
+  const { version } = useApp();
+  const { data, error, loading } = useAsync(() => api<{ rule: string; created_at: string; undone_at: string | null; rows: BatchRow[] }>(`/rule-executions/${id}`), [id, version]);
+  return (
+    <Section title={data ? `${data.rule} · ${data.rows.length} rows${data.undone_at ? " · undone" : ""}` : "Batch"} id="batch-title" action={<Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}><X /></Button>}>
+      <LoadState loading={loading && !data} error={error} empty={data?.rows.length === 0} />
+      {data && data.rows.length > 0 && (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Date</TableHead>
+              <TableHead>Payee</TableHead>
+              <TableHead>Old</TableHead>
+              <TableHead>New</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.rows.map((r) => {
+              const diff = (side: "old_values" | "new_values", cat: string | null) =>
+                [`category: ${cat ?? "Uncategorized"}`, ...BATCH_FIELDS.filter((f) => f in r.old_values && JSON.stringify(r.old_values[f]) !== JSON.stringify(r.new_values[f])).map((f) => `${f}: ${shown(r[side][f])}`)].join(" · ");
+              return (
+                <TableRow key={r.id}>
+                  <TableCell>{r.date}</TableCell>
+                  <TableCell>{r.payee}</TableCell>
+                  <TableCell>{diff("old_values", r.old_category)}</TableCell>
+                  <TableCell>{diff("new_values", r.new_category)}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+    </Section>
   );
 }
 
