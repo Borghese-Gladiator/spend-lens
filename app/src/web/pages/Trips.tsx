@@ -201,6 +201,7 @@ function TripPage({ trip }: { trip: Trip }) {
           <div className="flex gap-2">
             <Button onClick={() => setReviewing(true)}>Review suggestions</Button>
             <Button variant="outline" onClick={() => setPicking(true)}>Add transactions</Button>
+            <Button variant="outline" asChild><Link href={`/transactions?trip=${trip.id}`}>Edit transactions</Link></Button>
           </div>
         )
       ))}

@@ -289,6 +289,12 @@ export function TransactionTable({
                   <TooltipContent>{t.notes}</TooltipContent>
                 </Tooltip>
               )}
+              {t.parent_merchant && (
+                <>
+                  <Badge variant="outline" className="shrink-0 px-1.5 text-[10px]">Split</Badge>
+                  <span className="truncate text-xs font-normal text-muted-foreground">of {t.parent_merchant}</span>
+                </>
+              )}
               {t.is_pending && <span role="img" aria-label="Pending" title="Pending"><Clock className={FLAG} /></span>}
               {t.txn_type === "transfer" && <span role="img" aria-label="Transfer" title="Transfer"><ArrowLeftRight className={FLAG} /></span>}
             </div>
