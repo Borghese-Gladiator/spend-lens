@@ -18,11 +18,11 @@ Rules:
 - Transfers are never counted. Do not try to filter them out.
 - Resolve relative dates ("last month", "this year", "last 6 months") against today's date.
 - For "why did X change" or "compare" questions, set compare and leave time dimensions out.
-- Use category_ids / account_ids from the catalog. Use exact merchant, group and tag names.
+- Use category_ids / account_ids / trip_id from the catalog. Use exact merchant, group and tag names.
 - Use the explanation to say, in one or two sentences, what the query shows and any assumption.`;
 
-async function catalog(db: Db): Promise<string> {
-  const [cats, accts, tags, merchants, bounds] = await Promise.all([
+export async function catalog(db: Db): Promise<string> {
+  const [cats, accts, tags, merchants, bounds, trips] = await Promise.all([
     db.query<{ id: number; name: string; group_name: string | null }>(
       "SELECT id, name, group_name FROM categories WHERE NOT archived ORDER BY name",
     ),
@@ -32,6 +32,9 @@ async function catalog(db: Db): Promise<string> {
       "SELECT merchant FROM reportable GROUP BY merchant ORDER BY COUNT(*) DESC LIMIT 200",
     ),
     db.query<{ lo: string; hi: string }>("SELECT MIN(date) AS lo, MAX(date) AS hi FROM transactions"),
+    db.query<{ id: number; name: string; start_date: string | null; end_date: string | null }>(
+      "SELECT id, name, start_date::text, end_date::text FROM trips ORDER BY start_date DESC NULLS LAST, id DESC",
+    ),
   ]);
   return [
     `Today: ${new Date().toISOString().slice(0, 10)}`,
@@ -40,6 +43,8 @@ async function catalog(db: Db): Promise<string> {
     "Accounts (id: name): " + accts.map((a) => `${a.id}: ${a.name}`).join("; "),
     "Tags: " + tags.map((t) => t.t).join(", "),
     "Top merchants: " + merchants.map((m) => m.merchant).join(", "),
+    "Trips (trip_id: name [start to end]): " +
+      trips.map((t) => `${t.id}: ${t.name} [${t.start_date ?? "?"} to ${t.end_date ?? "?"}]`).join("; "),
   ].join("\n");
 }
 

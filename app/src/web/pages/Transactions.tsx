@@ -49,8 +49,10 @@ export function Transactions() {
   const [filters, setFilters] = useState<Filters>(() => {
     const account = params.get("account");
     const category = params.get("category");
+    const trip = params.get("trip");
     return {
       ...BASE_FILTERS,
+      ...(trip ? { trip_id: Number(trip) } : {}),
       ...(account ? { account_ids: [Number(account)] } : {}),
       ...(category ? { category_ids: [Number(category)] } : {}),
       ...(params.get("start") ? { start: params.get("start") } : {}),
@@ -77,9 +79,13 @@ export function Transactions() {
       ),
     [JSON.stringify(body), version],
   );
+  const trips = useAsync(
+    () => (filters.trip_id != null ? api<{ id: number; name: string }[]>("/trips") : Promise.resolve([])),
+    [filters.trip_id],
+  );
   const narrowed =
     Object.values(flags).some(Boolean) ||
-    Boolean(filters.search || filters.start || filters.end || filters.account_ids?.length || filters.category_ids?.length || filters.types?.length);
+    Boolean(filters.trip_id != null || filters.search || filters.start || filters.end || filters.account_ids?.length || filters.category_ids?.length || filters.types?.length);
   const clearAll = () => {
     setCursors([]);
     setFilters(BASE_FILTERS);
@@ -149,6 +155,7 @@ export function Transactions() {
   const toggleAll = (on: boolean) => setSelected(on ? new Set(data?.items.map((t) => t.id)) : new Set());
   const nameOf = (list: { id: number; name: string }[] | undefined, id: number | undefined) => list?.find((x) => x.id === id)?.name ?? String(id);
   const chips: { key: string; label: string; clear: () => void }[] = [
+    ...(filters.trip_id != null ? [{ key: "trip", label: `Trip: ${trips.data?.find((t) => String(t.id) === String(filters.trip_id))?.name ?? "…"}`, clear: () => setF({ trip_id: null }) }] : []),
     ...(filters.account_ids?.length ? [{ key: "account", label: `Account: ${nameOf(meta?.accounts, filters.account_ids[0])}`, clear: () => setF({ account_ids: [] }) }] : []),
     ...(filters.category_ids?.length ? [{ key: "category", label: `Category: ${nameOf(meta?.categories, filters.category_ids[0])}`, clear: () => setF({ category_ids: [] }) }] : []),
     ...(filters.types?.length ? [{ key: "type", label: `Type: ${filters.types[0]}`, clear: () => setF({ types: [] }) }] : []),

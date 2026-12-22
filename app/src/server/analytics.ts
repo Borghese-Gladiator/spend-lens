@@ -156,6 +156,10 @@ export function whereClause(f: Filters, measure: Measure | null): [string, unkno
     clauses.push(`id NOT IN (${f.exclude_ids.map(() => "?").join(", ")})`);
     params.push(...f.exclude_ids);
   }
+  if (f.trip_id != null) {
+    clauses.push("id IN (SELECT transaction_id FROM trip_transactions WHERE trip_id = ?)");
+    params.push(f.trip_id);
+  }
   return [clauses.join(" AND ") || "TRUE", params];
 }
 

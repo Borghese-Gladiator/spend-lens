@@ -77,7 +77,8 @@ export const transactionRoutes: Route[] = [
         db,
         `WITH hit AS (SELECT * FROM reportable WHERE ${where})
          SELECT (SELECT COALESCE(json_agg(p ORDER BY ${order}), '[]')
-                   FROM (SELECT * FROM hit WHERE ${after} ORDER BY ${order} LIMIT ${b.limit + 1}) p) AS page,
+                   FROM (SELECT hit.*, (SELECT COALESCE(pt.merchant, pt.payee_raw) FROM transactions pt WHERE pt.id = hit.parent_id) AS parent_merchant
+                         FROM hit WHERE ${after} ORDER BY ${order} LIMIT ${b.limit + 1}) p) AS page,
                 (SELECT COUNT(*) FROM hit) AS n,
                 (SELECT SUM(amount) FROM hit) AS s,
                 COUNT(*) FILTER (WHERE category_id IS NULL) AS uncategorized,

@@ -117,6 +117,7 @@ export interface Txn {
   is_pending: boolean;
   reviewed: boolean;
   source: string;
+  parent_merchant?: string | null;
   value?: number;
 }
 
