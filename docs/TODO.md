@@ -13,56 +13,68 @@ Spend Lens tracks expenses. It has no budgets, no goals, no bill payment, no net
 | ⬜ | Not started. No code exists. |
 | 🤔 | A decision is needed first. |
 
-The icons come from a read of the code and the PRDs. No icon is a browser result.
+The icons come from a read of the code and the PRDs. No icon is a browser result. The PRD items come from a code audit on 2026-12-22.
 
-## Main tasks
+# Now
 
-### 1. Production demo
+Do these sections in order.
 
-The site is https://sl-spend-lens.vercel.app. Use demo data and the Plaid sandbox. On 2026-12-09 the production Neon database had no real bank data, so the seed can go there. If real bank data comes in later, do not seed that database, because the demo rows mix with the real rows.
+## 1. Usability
 
-On 2026-12-09, `/login` returned 200 and `/api/transactions` returned 401 with no cookie. So `APP_PASSWORD` and the session secret are set. Without them, each request returns 503.
+The app must be easy to use on a phone and on a desktop.
 
-In the Vercel dashboard:
+- 🤔 [ ] **Mobile.** Fix the viewport. Make each page fit at 375 px (PRD 10).
+- 🤔 [ ] **Horizontal scroll.** Fix the horizontal scroll. Decide where it occurs: the transaction table on a phone, or the whole page.
+- ⬜ [ ] **Transaction table text.** Make the text in the transaction table easier to read.
+- 🤔 [ ] **Calendar picker.** Fix the calendar picker. Write down what is wrong first.
+- ⬜ [ ] **Trips.** Add an "Edit transactions" button on a trip.
+- 🤔 [ ] **Venmo.** Handle Venmo rows explicitly. Decide the behavior first: a transfer, the Venmo note as the merchant, or a match to a person.
+- ⬜ [ ] **Look.** Make the UI as clean as Lunch Money. Add animations where they help.
+- ⬜ [ ] **Logo.** Add a logo for the header, the PWA icon, and the favicon.
 
-- ⬜ [ ] Open **Settings → Environment Variables**. Make sure that `DATABASE_URL` is there.
-- ⬜ [ ] Add `CRON_SECRET`. Vercel Cron sends only that variable, so the daily sync needs it. To make a value, run `openssl rand -hex 32`.
-- ⬜ [ ] Add `PLAID_CLIENT_ID`, `PLAID_SECRET` (the sandbox secret), and `PLAID_ENV=sandbox` for Production.
-- ⬜ [ ] To turn on Ask, add `ANTHROPIC_API_KEY`.
-- ⬜ [ ] Open **Deployments**. Select **Redeploy** on the newest Production deploy, because a changed variable applies only to a new deploy.
+## 2. Analysis
 
-In your own terminal:
+The analysis must answer real questions fast.
 
-- ⬜ [ ] Run the seed with the direct Neon connection string, not the `-pooler` one. The output must be `seeded N transactions`. Do not paste the string into a commit, an issue, or a chat.
+- 🤔 [ ] **Ready-made views.** Add the views that you use often. Make the list first, for example monthly by category, top merchants, dining trend, or this year against last year.
+- 🤔 [ ] **"What if" calculators.** Calculate a cost from your own expenses, for example the cost of a dog, or the years to retirement. You enter the numbers. Decide if this changes the "no goals" line at the top of this file.
+- 🟡 [ ] **Comparison picker** (PRD 02 step 2). The server supports previous period, same period last year, custom, and none. `Analysis.tsx` always uses the previous period. Add a picker.
+- 🟡 [ ] **Year to date** (PRD 02 step 4). "Previous period" for year to date gives the days just before January 1. It must give January 1 to the same day last year.
+- 🟡 [ ] **Two years on one chart** (PRD 02 step 6). The server and `Chart.tsx` support `month_of_year` with `year`. Add a control on the page.
+- 🟡 [ ] **Trip as a dimension** (PRD 02 step 11). The server has the `trip` dimension. Add it to the dimension picker.
+- ⬜ [ ] **Check the numbers.** Compare the monthly totals of three months with the bank statements. The difference must be zero.
 
-  ```bash
-  cd app
-  DATABASE_URL='postgres://...' npm run seed
-  ```
+## 3. E2E setup test
 
-In the browser:
+- ⬜ [ ] Write one Playwright spec that signs in and checks that each feature is set up: Overview data, Accounts with a Plaid connection, sync, Ask, Trips, Rules, and the offline page. The spec must run on your machine or on production. To do this, add a base URL setting to `playwright.config.ts`. When the base URL is set, do not start the local `webServer`. On production, the spec must only read. It must not change data.
 
-- ⬜ [ ] Open the site and sign in. Check that the Overview shows 2 years of data.
-- 🔍 [ ] On **Accounts**, connect a bank. In Plaid Link, select **First Platypus Bank** and sign in with `user_good` / `pass_good`.
-- 🔍 [ ] If no rows show, wait one minute and press **Sync now**. Sandbox history can be slow to become ready.
-- 🔍 [ ] Check that pending, posted, and removed rows are correct (BANK-01).
+## 4. Open PRD items
 
-### 2. PRD statuses and decisions
+Only the open steps are here. The other steps have code.
 
-- ⬜ [ ] Correct the PRD statuses that are out of date. The split editor (PRD 06), the History list (PRD 08), the Ask rate limit (PRD 09), and the offline page (PRD 10) exist, but their rows say Missing.
-- 🤔 [ ] Decide the rule order. The code makes the last matching rule win. The old PRD says the first rule wins (PRD 05).
-- 🤔 [ ] Decide how long to keep change history (PRD 08).
-- [x] **Light mode.** PR #66 adds a light theme. The theme follows the system setting.
+- 🟡 [ ] **Rule name in History** (PRD 04 step 6, PRD 05 step 23, PRD 08 step 2). History shows "Rule {id}". Show the rule name.
+- 🟡 [ ] **Undo a single-row edit** (PRD 04 step 15). Bulk edits have Undo. An edit in the row detail does not.
+- ⬜ [ ] **Trip to Transactions** (PRD 03 step 14). Add a trip filter to Transactions and a link from the trip.
+- 🟡 [ ] **Split mark** (PRD 06 step 9). Show a split mark and the parent in the transaction list.
+- 🟡 [ ] **Trips in Ask** (PRD 09 step 6). The query schema has `trip_id`. `catalog()` in `server/ask.ts` sends no trip names, so the model cannot find a trip.
+- **Rules** (PRD 05):
+  - 🤔 [ ] **Rule order** (step 22). The code makes the last matching rule win. The old PRD says the first rule wins. Decide, then add order controls.
+  - ⬜ [ ] **Sync-time rule runs** (step 21, PRD 08 step 8). Record the rule run on a CSV import or a Plaid sync as a batch, so that it can be undone.
+  - 🟡 [ ] **Text match** (step 8). Add "starts with" and regex. Add a match-type control in the form. Today the form has "contains" only.
+  - ⬜ [ ] **More conditions** (step 9). Match on category, date, and type.
+  - 🟡 [ ] **OR groups** (step 10). Conditions use AND only. Add OR groups.
+  - ⬜ [ ] **Set notes** (step 16). Add a rule action that sets the notes.
+- **Change history** (PRD 08):
+  - ⬜ [ ] **Undo one change** (step 3).
+  - ⬜ [ ] **Later changes warning** (step 4). Warn when a rule or a sync changed a field after the user edit.
+  - ⬜ [ ] **Open a batch** (step 5). List the rows in a batch.
+  - ⬜ [ ] **Rule filter** (step 9). Filter Transactions to rows that a rule changed.
+  - 🤔 [ ] **Retention.** Decide how long to keep change history.
+- ⬜ [ ] **PRD statuses.** Correct the Status rows in `docs/prd/*.md`. The 2026-12-22 audit found 21 rows that say Missing or Partial but have code. PRD 10 step 8 says "Explore", but that page does not exist.
 
-### 3. Plaid integration (PRD 07)
+# Later
 
-- 🔍 [ ] Test Reconnect (update mode) in the sandbox with a forced `ITEM_LOGIN_REQUIRED`.
-- 🟡 [ ] Show a plain reason and a plain next step for each Plaid error. The page shows the last error text now.
-- ⬜ [ ] Mark a connection as broken after three failed syncs in a row.
-- ⬜ [ ] Add Plaid webhooks for `ITEM_LOGIN_REQUIRED` and `PENDING_EXPIRATION`. Verify the signature.
-- 🔍 [ ] Test duplicate resolution with real Plaid history and migrated CSV rows.
-
-### 4. Security audits
+## Security audits
 
 Write each fault in the final bug bash list with a severity. Final bug bash section F has the browser checks.
 
@@ -84,24 +96,13 @@ Write each fault in the final bug bash list with a severity. Final bug bash sect
 - ⬜ [ ] **Data at rest.** Check the Neon access rules, the backup access, and the PGlite file permissions.
 - ⬜ [ ] **Repeat.** Do these audits again before each release and after each change to auth, Plaid, or Ask.
 
-## Features
-
-Do these in order. Each item names its PRD.
-
-- 🟡 [ ] **Change history** (PRD 08). The table, the History list in the row detail, and entries for manual edits, bulk edits, and rule runs exist. Open: undo one change, undo a bulk edit, undo a rule run on a sync.
-- 🟡 [ ] **Rules and merchants** (PRD 05):
-  - ⬜ [ ] Make a rule from a transaction.
-  - ⬜ [ ] Add rule order controls.
-  - ⬜ [ ] Record and undo the rule run on a sync.
-  - ⬜ [ ] Add more text conditions (starts with, equals, regex), and category, date, and type conditions.
-  - ⬜ [ ] Add AND/OR groups.
-
 ## Backlog
 
 Do these items only when there is a need for them.
 
+- ⬜ [ ] **Plaid webhooks** (PRD 07 steps 13 and 14). Warn before a link expires (`PENDING_EXPIRATION`). Get new rows in minutes after the bank posts them. Verify the signature.
+- ⬜ [ ] **Push notices** (PRD 10 step 16). Send a PWA notice for a broken connection. The banner exists.
 - ⬜ [ ] **Caching and TTLs.** Cache report results for a short time. Clear the cache after a sync or an edit. Do this only if reports become slow.
-- ⬜ [ ] **Push notices.** Send a PWA notice for a broken connection. Do this after the banner.
 - ⬜ [ ] **Observability.** Vercel logs and analytics are enough for now. If they are not enough, add structured JSON logs with a request ID, metrics (request time, error rate, sync failures, Ask token use), and OpenTelemetry traces through `instrumentation.ts`. Never log tokens, passwords, or bank data.
 - ⬜ [ ] **Helm chart.** Only if the app moves off Vercel to Kubernetes.
 
@@ -118,13 +119,12 @@ Do this after all other work. Do each step in order. Write each fault in one lis
 
 ### B. Every PRD step
 
-- ⬜ [ ] Do each step in the ten PRDs in the browser. Set the status to Works, Partial, or Missing.
+- ⬜ [ ] Do each step in the eleven PRDs in the browser. Set the status to Works, Partial, or Missing.
 - ⬜ [ ] Do each **Verify** step first.
 - ⬜ [ ] Do each step again after an undo, a reload, and a sign-out and sign-in.
 
 ### C. Numbers are correct
 
-- ⬜ [ ] Compare the monthly totals of three months with the bank statements. The difference must be zero.
 - ⬜ [ ] Check that transfers leave the spending totals.
 - ⬜ [ ] Check that a split row counts once, and that the parts sum to the parent.
 - ⬜ [ ] Check that pending to posted keeps one row and keeps the edits.
@@ -144,7 +144,6 @@ Do this after all other work. Do each step in order. Write each fault in one lis
 ### E. Failure injection
 
 - ⬜ [ ] Force each Plaid error (`ITEM_LOGIN_REQUIRED`, `PENDING_EXPIRATION`, rate limit, server error). Check the banner, the reason, and the next step.
-- ⬜ [ ] Force three failed syncs in a row. Check that the connection shows as broken.
 - ⬜ [ ] Press Sync now twice at once. Check that no duplicate rows appear.
 - ⬜ [ ] Edit a row while a sync runs. Check that the edit stays.
 - ⬜ [ ] Make the Ask API fail, time out, and return invalid JSON. Check that the page shows a clear message.
@@ -165,7 +164,7 @@ Do this after all other work. Do each step in order. Write each fault in one lis
 - ⬜ [ ] Test on iOS Safari and Android Chrome.
 - ⬜ [ ] Install the app. Check the login cookie, the icon, and the start page.
 - ⬜ [ ] Turn off the network. Check that the offline message shows and that no bank data shows.
-- ⬜ [ ] Check that the service worker, if one exists, does not cache `/api/` responses.
+- ⬜ [ ] Check that the service worker does not cache `/api/` responses.
 - ⬜ [ ] Test with the keyboard only, and with a screen reader on the main pages.
 
 ### H. Ask
