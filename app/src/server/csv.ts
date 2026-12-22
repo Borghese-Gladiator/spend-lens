@@ -213,7 +213,11 @@ export async function importCsv(db: Db, req: CsvImportRequest) {
             categoryId,
             tags,
             get("notes") || null,
-            get("is_income").toLowerCase() === "true" ? "income" : null,
+            /^(standard|instant) transfer$/.test(direction)
+              ? "transfer"
+              : get("is_income").toLowerCase() === "true"
+                ? "income"
+                : null,
             get("status").toLowerCase() === "pending",
             JSON.stringify(raw),
           ],
