@@ -100,6 +100,7 @@ export function TxnDetail({ id, onClose }: { id: number; onClose: () => void }) 
       }, "PATCH");
       setDraft({});
       bump();
+      onClose();
       toast.success("Saved", {
         duration: 10_000,
         action: {
