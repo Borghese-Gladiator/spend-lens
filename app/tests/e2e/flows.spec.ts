@@ -184,7 +184,7 @@ test.describe("Merchants and rules", () => {
     await page.getByRole("link", { name: "Make a rule from this transaction" }).click();
 
     await expect(page).toHaveURL(/\/rules\?rule=/);
-    await expect(page.getByRole("textbox", { name: "Text contains" })).toHaveValue(name);
+    await expect(page.getByRole("textbox", { name: "Text", exact: true })).toHaveValue(name);
     await page.getByRole("textbox", { name: "Set merchant" }).fill("Rule Result");
     await page.getByRole("button", { name: "Add rule" }).click();
 
@@ -199,7 +199,7 @@ test.describe("Merchants and rules", () => {
     await signIn(page);
     const text = `EditMe${stamp()}`;
     await page.goto("/rules");
-    await page.getByRole("textbox", { name: "Text contains" }).fill(text);
+    await page.getByRole("textbox", { name: "Text", exact: true }).fill(text);
     await page.getByRole("textbox", { name: "Set merchant" }).fill("First");
     await page.getByRole("button", { name: "Add rule" }).click();
 

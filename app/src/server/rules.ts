@@ -1,6 +1,7 @@
 /**
- * Rules run on new CSV and Plaid rows. Conditions: payee or merchant text (case-insensitive),
- * account, and an amount range on the absolute amount. Rows with user_edited are never changed.
+ * Rules run on new CSV and Plaid rows. Conditions: payee or merchant text (case-insensitive contains,
+ * equals, starts with or regex), account, category, date range, type, and an amount range on the absolute amount.
+ * A rule sets notes only when the notes are empty or came from a rule. Rows with user_edited are never changed.
  * Rules have a position that the user sets on the Rules page. For each field, the first matching rule
  * (lowest position) that sets the field wins. To get this, the rules run from the last position to the first.
  */
@@ -19,18 +20,31 @@ export const RuleIn = z.object({
   set_tags: z.array(z.string().trim().min(1)).default([]),
   set_reviewed: z.boolean().default(false),
   set_type: z.enum(["income", "expense", "transfer", "adjustment"]).nullish(),
-  text_match: z.enum(["contains", "equals"]).default("contains"),
+  text_match: z.enum(["contains", "equals", "starts_with", "regex"]).default("contains"),
+  match_category_id: z.number().int().nullish(),
+  date_from: z.iso.date().nullish(),
+  date_to: z.iso.date().nullish(),
+  match_type: z.enum(["income", "expense", "transfer", "adjustment"]).nullish(),
+  set_notes: z.string().trim().min(1).nullish(),
 });
+
+const TEXT = "lower(COALESCE(t.payee_raw, ''))";
+const MERCHANT = "lower(COALESCE(t.merchant, t.payee_raw, ''))";
 
 const MATCH = `NOT t.user_edited
   AND NOT EXISTS (SELECT 1 FROM transactions ch WHERE ch.parent_id = t.id)
   AND (r.text_contains IS NULL OR
-        CASE WHEN r.text_match = 'equals'
-          THEN lower(COALESCE(t.merchant, t.payee_raw, '')) = lower(r.text_contains)
-            OR lower(COALESCE(t.payee_raw, '')) = lower(r.text_contains)
+        CASE r.text_match
+          WHEN 'equals' THEN ${MERCHANT} = lower(r.text_contains) OR ${TEXT} = lower(r.text_contains)
+          WHEN 'starts_with' THEN starts_with(${MERCHANT}, lower(r.text_contains)) OR starts_with(${TEXT}, lower(r.text_contains))
+          WHEN 'regex' THEN ${MERCHANT} ~* r.text_contains OR ${TEXT} ~* r.text_contains
           ELSE strpos(lower(COALESCE(t.payee_raw, '') || ' ' || COALESCE(t.merchant, '')), lower(r.text_contains)) > 0
         END)
   AND (r.account_id IS NULL OR t.account_id = r.account_id)
+  AND (r.match_category_id IS NULL OR t.category_id = r.match_category_id)
+  AND (r.date_from IS NULL OR t.date >= r.date_from)
+  AND (r.date_to IS NULL OR t.date <= r.date_to)
+  AND (r.match_type IS NULL OR COALESCE(t.type, (SELECT kind FROM categories WHERE id = t.category_id), 'expense') = r.match_type)
   AND (r.amount_min IS NULL OR abs(t.amount) >= r.amount_min)
   AND (r.amount_max IS NULL OR abs(t.amount) <= r.amount_max)`;
 
@@ -40,6 +54,9 @@ const SET = `category_id = COALESCE(r.set_category_id, t.category_id),
   tags = CASE WHEN cardinality(r.set_tags) > 0
          THEN ARRAY(SELECT DISTINCT x FROM unnest(t.tags || r.set_tags) x ORDER BY x) ELSE t.tags END,
   reviewed = t.reviewed OR r.set_reviewed,
+  notes = CASE WHEN r.set_notes IS NOT NULL
+             AND (COALESCE(t.notes, '') = '' OR t.notes IN (SELECT set_notes FROM rules WHERE set_notes IS NOT NULL))
+           THEN r.set_notes ELSE t.notes END,
   updated_at = now()`;
 
 const ruleParams = (r: z.output<typeof RuleIn>) => [
@@ -53,12 +70,18 @@ const ruleParams = (r: z.output<typeof RuleIn>) => [
   r.set_reviewed,
   r.set_type ?? null,
   r.text_match,
+  r.match_category_id ?? null,
+  r.date_from ?? null,
+  r.date_to ?? null,
+  r.match_type ?? null,
+  r.set_notes ?? null,
 ];
 
 export async function createRule(db: Db, rule: z.input<typeof RuleIn>): Promise<number> {
   const rows = await db.query<{ id: number }>(
-    `INSERT INTO rules (text_contains, account_id, amount_min, amount_max, set_category_id, set_merchant, set_tags, set_reviewed, set_type, text_match, position)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM rules)) RETURNING id`,
+    `INSERT INTO rules (text_contains, account_id, amount_min, amount_max, set_category_id, set_merchant, set_tags, set_reviewed, set_type, text_match,
+       match_category_id, date_from, date_to, match_type, set_notes, position)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM rules)) RETURNING id`,
     ruleParams(RuleIn.parse(rule)),
   );
   return Number(rows[0].id);
@@ -67,7 +90,8 @@ export async function createRule(db: Db, rule: z.input<typeof RuleIn>): Promise<
 export async function updateRule(db: Db, ruleId: number, rule: z.input<typeof RuleIn>): Promise<boolean> {
   const rows = await db.query(
     `UPDATE rules SET text_contains = ?, account_id = ?, amount_min = ?, amount_max = ?, set_category_id = ?,
-       set_merchant = ?, set_tags = ?, set_reviewed = ?, set_type = ?, text_match = ? WHERE id = ? RETURNING id`,
+       set_merchant = ?, set_tags = ?, set_reviewed = ?, set_type = ?, text_match = ?,
+       match_category_id = ?, date_from = ?, date_to = ?, match_type = ?, set_notes = ? WHERE id = ? RETURNING id`,
     [...ruleParams(RuleIn.parse(rule)), ruleId],
   );
   return rows.length > 0;
@@ -155,7 +179,7 @@ export const previewRule =(db: Db, ruleId: number): Promise<Row[]> =>
 export const applyRule = (db: Db, ruleId: number) =>
   db.tx(async (t) => {
     const old = await t.query(
-      `SELECT t.id, t.category_id, t.merchant, t.tags, t.reviewed, t.type
+      `SELECT t.id, t.category_id, t.merchant, t.tags, t.reviewed, t.type, t.notes
        FROM transactions t JOIN rules r ON r.id = ? WHERE ${MATCH} ORDER BY t.id FOR UPDATE OF t`,
       [ruleId],
     );
